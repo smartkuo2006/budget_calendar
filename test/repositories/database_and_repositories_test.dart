@@ -1,0 +1,261 @@
+import 'package:budget_calendar/core/constants/character_birthdays.dart';
+import 'package:budget_calendar/core/database/app_database.dart';
+import 'package:budget_calendar/models/category_model.dart';
+import 'package:budget_calendar/models/event_model.dart';
+import 'package:budget_calendar/models/transaction_model.dart';
+import 'package:budget_calendar/repositories/backup_repository.dart';
+import 'package:budget_calendar/repositories/category_repository.dart';
+import 'package:budget_calendar/repositories/event_repository.dart';
+import 'package:budget_calendar/repositories/transaction_repository.dart';
+import 'package:budget_calendar/repositories/water_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  sqfliteFfiInit();
+
+  group('Phase 1 SQLite & Repositories', () {
+    late AppDatabase appDb;
+    late CategoryRepository categoryRepo;
+    late EventRepository eventRepo;
+    late TransactionRepository txRepo;
+    late BackupRepository backupRepo;
+    late WaterRepository waterRepo;
+
+    setUp(() {
+      appDb = AppDatabase(
+        databaseFactory: databaseFactoryFfi,
+        customDbPath: inMemoryDatabasePath,
+      );
+      categoryRepo = CategoryRepository(appDb);
+      eventRepo = EventRepository(appDb);
+      txRepo = TransactionRepository(appDb);
+      backupRepo = BackupRepository(appDb);
+      waterRepo = WaterRepository(appDb);
+    });
+
+    tearDown(() async {
+      await appDb.close();
+    });
+
+    test('seeds default categories with student quick notes', () async {
+      final categories = await categoryRepo.getAllCategories();
+      expect(categories.length, greaterThanOrEqualTo(8));
+
+      final transport = categories.firstWhere((c) => c.name == '交通');
+      expect(transport.type, equals(TransactionType.expense));
+      expect(transport.quickNotes, containsAll(['搭公車', '搭捷運']));
+
+      final allowance = categories.firstWhere((c) => c.name == '生活費');
+      expect(allowance.type, equals(TransactionType.income));
+      expect(allowance.quickNotes, contains('上學生活費'));
+    });
+
+    test(
+      'calculates personal wallet balance excluding public expenses',
+      () async {
+        final categories = await categoryRepo.getAllCategories();
+        final allowanceCat = categories.firstWhere((c) => c.name == '生活費');
+        final transportCat = categories.firstWhere((c) => c.name == '交通');
+        final groupCat = categories.firstWhere((c) => c.name == '社團活動');
+
+        // 1. 一鍵入帳上學生活費 +6000
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 6000,
+            type: TransactionType.income,
+            scope: ExpenseScope.personal,
+            categoryId: allowanceCat.id!,
+            itemNote: '上學生活費',
+            date: '2026-12-01',
+            createdAt: '2026-12-01T08:00:00',
+          ),
+        );
+
+        // 2. 個人搭公車 -15、搭捷運 -25
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 15,
+            type: TransactionType.expense,
+            scope: ExpenseScope.personal,
+            categoryId: transportCat.id!,
+            itemNote: '搭公車',
+            date: '2026-12-01',
+            createdAt: '2026-12-01T09:00:00',
+          ),
+        );
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 25,
+            type: TransactionType.expense,
+            scope: ExpenseScope.personal,
+            categoryId: transportCat.id!,
+            itemNote: '搭捷運',
+            date: '2026-12-01',
+            createdAt: '2026-12-01T18:00:00',
+          ),
+        );
+
+        // 3. 公費社團採買 -500（不應扣除個人錢包剩餘總額！）
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 500,
+            type: TransactionType.expense,
+            scope: ExpenseScope.public,
+            categoryId: groupCat.id!,
+            itemNote: '社團採買',
+            date: '2026-12-01',
+            createdAt: '2026-12-01T19:00:00',
+          ),
+        );
+
+        final walletBalance = await txRepo.getPersonalWalletBalance();
+        expect(walletBalance, equals(5960)); // 6000 - 15 - 25 = 5960
+
+        // 4. 公費入帳 +2000 -> 公費剩餘應為 2000 - 500 = 1500，且個人錢包維持 5960
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 2000,
+            type: TransactionType.income,
+            scope: ExpenseScope.public,
+            categoryId: allowanceCat.id!,
+            itemNote: '領社團公費',
+            date: '2026-12-01',
+            createdAt: '2026-12-01T20:00:00',
+          ),
+        );
+        expect(await txRepo.getPublicWalletBalance(), equals(1500));
+        expect(await txRepo.getPersonalWalletBalance(), equals(5960));
+
+        final monthTotals = await txRepo.getMonthTotals('2026-12');
+        expect(monthTotals.personalIncome, equals(6000));
+        expect(monthTotals.personalExpense, equals(40));
+        expect(monthTotals.publicExpense, equals(500));
+
+        final dailyMap = await txRepo.getDailySummariesForMonth('2026-12');
+        final dec01 = dailyMap['2026-12-01']!;
+        expect(dec01.personalExpense, equals(40));
+        expect(dec01.personalIncome, equals(6000));
+        expect(dec01.publicExpense, equals(500));
+        expect(dec01.hasPublicExpense, isTrue);
+      },
+    );
+
+    test('supports optional event_id binding and ON DELETE SET NULL', () async {
+      final categories = await categoryRepo.getAllCategories();
+      final foodCat = categories.firstWhere((c) => c.name == '飲食');
+
+      final eventId = await eventRepo.insertEvent(
+        const EventModel(
+          date: '2026-12-05',
+          title: '期末聚餐備忘',
+          createdAt: '2026-12-05T10:00:00',
+        ),
+      );
+
+      await txRepo.insertTransaction(
+        TransactionModel(
+          amount: 280,
+          type: TransactionType.expense,
+          scope: ExpenseScope.personal,
+          categoryId: foodCat.id!,
+          eventId: eventId,
+          itemNote: '吃火鍋',
+          date: '2026-12-05',
+          createdAt: '2026-12-05T19:30:00',
+        ),
+      );
+
+      final boundList = await txRepo.getTransactionsByEventId(eventId);
+      expect(boundList.length, equals(1));
+      expect(boundList.first.event?.title, equals('期末聚餐備忘'));
+
+      // 測試待辦打勾完成與取消打勾
+      await eventRepo.toggleEventCompleted(eventId, true);
+      final checkedEvents = await eventRepo.getEventsByDate('2026-12-05');
+      expect(checkedEvents.single.isCompleted, isTrue);
+
+      // 刪除備忘後，帳目本身保留且 eventId 自動變為 null
+      await eventRepo.deleteEvent(eventId);
+      final dayList = await txRepo.getTransactionsByDate('2026-12-05');
+      expect(dayList.length, equals(1));
+      expect(dayList.first.transaction.amount, equals(280));
+      expect(dayList.first.transaction.eventId, isNull);
+    });
+
+    test(
+      'blocks deleting a category in use and round-trips JSON backup',
+      () async {
+        final categories = await categoryRepo.getAllCategories();
+        final busCat = categories.firstWhere((c) => c.name == '交通');
+
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 20,
+            type: TransactionType.expense,
+            categoryId: busCat.id!,
+            itemNote: '搭公車',
+            date: '2026-12-02',
+            createdAt: '2026-12-02T08:00:00',
+          ),
+        );
+
+        await expectLater(
+          categoryRepo.deleteCategory(busCat.id!),
+          throwsA(isA<CategoryInUseException>()),
+        );
+
+        // 匯出 JSON 備份 -> 重置 -> 驗證並還原
+        final exportedJson = await backupRepo.exportToJsonString();
+        await backupRepo.resetAllData();
+        expect(await txRepo.getPersonalWalletBalance(), equals(0));
+
+        final preview = backupRepo.validateAndParseJson(exportedJson);
+        expect(preview.transactions.length, equals(1));
+
+        await backupRepo.restoreFromPreview(preview);
+        expect(await txRepo.getPersonalWalletBalance(), equals(-20));
+      },
+    );
+
+    test(
+      'tracks daily water cups and preserves water_logs in JSON backup',
+      () async {
+        expect(await waterRepo.getCupsByDate('2026-12-02'), equals(0));
+
+        await waterRepo.adjustCups('2026-12-02', 3);
+        expect(await waterRepo.getCupsByDate('2026-12-02'), equals(3));
+
+        await waterRepo.adjustCups('2026-12-02', -1);
+        expect(await waterRepo.getCupsByDate('2026-12-02'), equals(2));
+
+        final summaries = await txRepo.getDailySummariesForMonth('2026-12');
+        expect(summaries['2026-12-02']?.waterCups, equals(2));
+        expect(summaries['2026-12-02']?.hasWater, isTrue);
+
+        final jsonStr = await backupRepo.exportToJsonString();
+        await backupRepo.resetAllData();
+        expect(await waterRepo.getCupsByDate('2026-12-02'), equals(0));
+
+        final preview = backupRepo.validateAndParseJson(jsonStr);
+        expect(preview.waterLogs.length, equals(1));
+        await backupRepo.restoreFromPreview(preview);
+        expect(await waterRepo.getCupsByDate('2026-12-02'), equals(2));
+      },
+    );
+
+    test('contains all 26 BanG Dream! Our Notes character birthdays', () {
+      expect(CharacterBirthdays.all.length, equals(26));
+
+      final dec10 = CharacterBirthdays.forDate(DateTime(2026, 12, 10));
+      expect(dec10.single.name, equals('琴平凪'));
+
+      final dec15 = CharacterBirthdays.forDate(DateTime(2027, 12, 15));
+      expect(dec15.single.name, equals('澤海奏多'));
+
+      final upcoming = CharacterBirthdays.nextUpcoming(DateTime(2026, 12, 20));
+      expect(upcoming.character.name, equals('若葉睦'));
+      expect(upcoming.daysUntil, equals(25));
+    });
+  });
+}

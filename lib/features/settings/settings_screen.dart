@@ -1,0 +1,468 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../core/backup/backup_file_helper.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/utils/formatters.dart';
+import '../../providers/app_providers.dart';
+import '../../repositories/backup_repository.dart';
+import 'category_manager_screen.dart';
+
+/// 頁籤 3：設定（整合常用詞與分類管理、生活費／喝水偏好額度、JSON 本地備份匯出與離線驗證還原）
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _busy = false;
+
+  String _buildBackupFileName() {
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    return 'budget_calendar_backup_$stamp.json';
+  }
+
+  Future<void> _exportSaveToDevice() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final jsonStr = await ref
+          .read(backupRepositoryProvider)
+          .exportToJsonString();
+      final saved = await saveBackupJsonToDevice(
+        fileName: _buildBackupFileName(),
+        jsonContent: jsonStr,
+      );
+      if (mounted && saved) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('JSON 本地備份檔已成功匯出儲存！')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('匯出備份失敗：$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportShareFile() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final jsonStr = await ref
+          .read(backupRepositoryProvider)
+          .exportToJsonString();
+      await shareBackupJsonFile(
+        fileName: _buildBackupFileName(),
+        jsonContent: jsonStr,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('分享備份檔失敗：$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importAndRestore() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final jsonContent = await pickBackupJsonContent();
+      if (jsonContent == null) return;
+
+      final backupRepo = ref.read(backupRepositoryProvider);
+      final preview = backupRepo.validateAndParseJson(jsonContent);
+      if (!mounted) return;
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogCtx) {
+          return AlertDialog(
+            backgroundColor: Colors.white,
+            title: const Text(
+              '確認還原本地備份？',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '檔案格式與外鍵完整性驗證通過！即將覆蓋目前本機資料並還原以下內容：',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text('• 備份時間：${preview.exportedAt}'),
+                Text('• 收支分類：${preview.categories.length} 組'),
+                Text('• 待辦事項：${preview.events.length} 筆'),
+                Text('• 記帳明細：${preview.transactions.length} 筆'),
+                Text('• 喝水紀錄：${preview.waterLogs.length} 天'),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(true),
+                child: const Text('確認覆蓋還原'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (confirmed == true) {
+        await backupRepo.restoreFromPreview(preview);
+        ref.read(dataRevisionProvider.notifier).notifyChanged();
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('已成功從 JSON 備份完整還原資料！')));
+        }
+      }
+    } on BackupFormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('備份檔驗證未通過：${e.message}')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('還原失敗：$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirmResetAll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text(
+          '確定要清空所有資料？',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        content: const Text(
+          '此操作會刪除所有記帳明細、待辦事項與喝水紀錄，並將分類與常用詞恢復為預設值（建議先匯出 JSON 備份）。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('確定清空重置'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await ref.read(backupRepositoryProvider).resetAllData();
+      ref.read(dataRevisionProvider.notifier).notifyChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('已清空所有資料並恢復預設分類')));
+      }
+    }
+  }
+
+  Future<void> _editNumberPreference({
+    required String title,
+    required String label,
+    required int currentValue,
+    required Future<void> Function(int) onSave,
+  }) async {
+    final ctrl = TextEditingController(text: currentValue.toString());
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            labelText: label,
+            filled: true,
+            fillColor: AppColors.background,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final val = int.tryParse(ctrl.text.trim()) ?? 0;
+              if (val <= 0) return;
+              await onSave(val);
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('儲存'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quickTopUp = ref.watch(quickTopUpAmountProvider).value ?? 6000;
+    final waterGoal = ref.watch(waterDailyGoalProvider).value ?? 8;
+    final categoriesAsync = ref.watch(allCategoriesProvider);
+    final categoryCount = categoriesAsync.value?.length ?? 0;
+    final phraseCount =
+        categoriesAsync.value?.fold<int>(
+          0,
+          (sum, c) => sum + c.quickNotes.length,
+        ) ??
+        0;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('設定與備份')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          // 1. 常用詞與分類管理
+          Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 6,
+              ),
+              leading: CircleAvatar(
+                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                child: const Icon(
+                  Icons.bookmarks_rounded,
+                  color: AppColors.primary,
+                ),
+              ),
+              title: const Text(
+                '分類與常用詞管理',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+              subtitle: Text(
+                '目前共 $categoryCount 組分類、$phraseCount 個快捷詞（如搭公車、搭捷運）',
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CategoryManagerScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          // 2. 日常預設額度設定
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: AppColors.income.withValues(alpha: 0.14),
+                    child: const Icon(
+                      Icons.bolt_rounded,
+                      color: AppColors.income,
+                    ),
+                  ),
+                  title: const Text(
+                    '一鍵入帳生活費預設金額',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  subtitle: const Text(
+                    '點擊「個人加錢」時上方快捷按鈕的入帳金額',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: Text(
+                    Formatters.currency(quickTopUp),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.income,
+                    ),
+                  ),
+                  onTap: () => _editNumberPreference(
+                    title: '修改一鍵生活費金額',
+                    label: '預設金額（新台幣整數）',
+                    currentValue: quickTopUp,
+                    onSave: (val) => ref
+                        .read(quickTopUpAmountProvider.notifier)
+                        .updateAmount(val),
+                  ),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: const Color(
+                      0xFF0EA5E9,
+                    ).withValues(alpha: 0.14),
+                    child: const Icon(
+                      Icons.water_drop_rounded,
+                      color: Color(0xFF0EA5E9),
+                    ),
+                  ),
+                  title: const Text(
+                    '每日喝水目標杯數',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  subtitle: const Text(
+                    '首頁水滴進度列與統計報表達標判斷依據',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: Text(
+                    '$waterGoal 杯',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0EA5E9),
+                    ),
+                  ),
+                  onTap: () => _editNumberPreference(
+                    title: '修改每日喝水目標',
+                    label: '目標杯數',
+                    currentValue: waterGoal,
+                    onSave: (val) => ref
+                        .read(waterDailyGoalProvider.notifier)
+                        .updateGoal(val),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          // 3. JSON 本地備份與還原卡片
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.save_alt_rounded,
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'JSON 本地備份與還原（純離線）',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    '完整保存個人與公費帳目、自訂常用詞、待辦清單與每日喝水紀錄。換手機或重裝前匯出一份 .json 即可隨時還原。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _exportSaveToDevice,
+                    icon: const Icon(Icons.download_rounded, size: 19),
+                    label: const Text(
+                      '儲存備份檔至本機 (.json)',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (!kIsWeb) ...[
+                    const SizedBox(height: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: _busy ? null : _exportShareFile,
+                      icon: const Icon(Icons.share_rounded, size: 18),
+                      label: const Text(
+                        '分享備份檔（傳至雲端硬碟或 LINE）',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _importAndRestore,
+                    icon: const Icon(Icons.upload_file_rounded, size: 19),
+                    label: const Text(
+                      '選取 JSON 備份檔還原',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // 4. 資料清空重置
+          Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: AppColors.expense.withValues(alpha: 0.12),
+                child: const Icon(
+                  Icons.delete_forever_rounded,
+                  color: AppColors.expense,
+                ),
+              ),
+              title: const Text(
+                '清空所有紀錄並重置預設分類',
+                style: TextStyle(
+                  color: AppColors.expense,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: const Text(
+                '清除全部帳目、待辦與喝水紀錄（不可復原）',
+                style: TextStyle(fontSize: 12),
+              ),
+              onTap: _confirmResetAll,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
