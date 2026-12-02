@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/backup/receipt_image_helper.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/category_model.dart';
@@ -558,6 +559,21 @@ class _SwipeableTransactionTileState extends State<_SwipeableTransactionTile> {
                           ],
                         ),
                       ),
+                      if (tx.hasReceipt)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: '查看收據照片',
+                          icon: const Icon(
+                            Icons.photo_camera_back_rounded,
+                            size: 19,
+                            color: AppColors.income,
+                          ),
+                          onPressed: () => _showReceiptDialog(
+                            context,
+                            tx.receiptPath!,
+                            item.displayTitle,
+                          ),
+                        ),
                       const SizedBox(width: 8),
                       Text(
                         '$amountPrefix${Formatters.currency(tx.amount)}',
@@ -574,6 +590,63 @@ class _SwipeableTransactionTileState extends State<_SwipeableTransactionTile> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showReceiptDialog(
+    BuildContext context,
+    String receiptPath,
+    String title,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: ctx.cardBg,
+        insetPadding: const EdgeInsets.all(16),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.receipt_rounded, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '$title — 收據照片（可雙指縮放）',
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.65,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 4.0,
+                    child: buildReceiptImageWidget(receiptPath),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

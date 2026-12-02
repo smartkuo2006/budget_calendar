@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 
-/// 清爽帳本卡片風（淺色）與護眼深色模式 Material 3 主題設定
+/// 支援《Our Notes》推角應援代表色動態渲染的淺色與護眼深色 Material 3 主題
 class AppTheme {
   AppTheme._();
 
-  static ThemeData get lightTheme {
+  static ThemeData buildLightTheme(Color seedColor) {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+      seedColor: seedColor,
       brightness: Brightness.light,
-      primary: AppColors.primary,
+      primary: seedColor,
       surface: AppColors.surface,
     );
 
@@ -51,18 +51,24 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.surface,
         elevation: 2,
-        indicatorColor: AppColors.primary.withValues(alpha: 0.12),
+        indicatorColor: seedColor.withValues(alpha: 0.16),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return IconThemeData(color: seedColor);
+          }
+          return const IconThemeData(color: AppColors.textSecondary);
+        }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           return TextStyle(
             fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? AppColors.primary : AppColors.textSecondary,
+            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+            color: isSelected ? seedColor : AppColors.textSecondary,
           );
         }),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppColors.primary,
+        backgroundColor: seedColor,
         foregroundColor: Colors.white,
         elevation: 3,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -70,17 +76,23 @@ class AppTheme {
     );
   }
 
-  static ThemeData get darkTheme {
+  static ThemeData buildDarkTheme(Color seedColor) {
     const darkBg = Color(0xFF0F172A);
     const darkSurface = Color(0xFF1E293B);
     const darkBorder = Color(0xFF334155);
     const darkTextPrimary = Color(0xFFF1F5F9);
     const darkTextSecondary = Color(0xFF94A3B8);
 
+    // 深色模式下稍微提亮應援色確保對比清晰度
+    final hsl = HSLColor.fromColor(seedColor);
+    final brightAccent = hsl
+        .withLightness(hsl.lightness < 0.62 ? 0.65 : hsl.lightness)
+        .toColor();
+
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+      seedColor: seedColor,
       brightness: Brightness.dark,
-      primary: const Color(0xFF60A5FA),
+      primary: brightAccent,
       surface: darkSurface,
     );
 
@@ -122,18 +134,24 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: darkSurface,
         elevation: 2,
-        indicatorColor: const Color(0xFF60A5FA).withValues(alpha: 0.2),
+        indicatorColor: brightAccent.withValues(alpha: 0.22),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return IconThemeData(color: brightAccent);
+          }
+          return const IconThemeData(color: darkTextSecondary);
+        }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           return TextStyle(
             fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? const Color(0xFF60A5FA) : darkTextSecondary,
+            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+            color: isSelected ? brightAccent : darkTextSecondary,
           );
         }),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppColors.primary,
+        backgroundColor: seedColor,
         foregroundColor: Colors.white,
         elevation: 3,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

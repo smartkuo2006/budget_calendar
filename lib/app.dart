@@ -14,12 +14,13 @@ class BudgetCalendarApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(appThemeModeProvider).value ?? ThemeMode.light;
+    final seedColor = ref.watch(themeSeedColorProvider);
 
     return MaterialApp(
       title: '記帳行事曆',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
+      theme: AppTheme.buildLightTheme(seedColor),
+      darkTheme: AppTheme.buildDarkTheme(seedColor),
       themeMode: themeMode,
       locale: const Locale('zh', 'TW'),
       supportedLocales: const [Locale('zh', 'TW'), Locale('en', 'US')],

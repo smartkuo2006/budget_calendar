@@ -7,6 +7,7 @@ import '../../models/category_model.dart';
 import '../../models/event_model.dart';
 import '../../models/transaction_model.dart';
 import '../../providers/app_providers.dart';
+import 'monthly_wrapped_sheet.dart';
 
 /// 頁籤 2：統計報表（支援「個人消費／公費開銷」獨立報表、月份／全部期間切換、互動圓餅圖、分類細項展開、待辦活動統計與喝水統計）
 class StatisticsScreen extends ConsumerStatefulWidget {
@@ -33,6 +34,18 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       appBar: AppBar(
         title: const Text('統計報表'),
         actions: [
+          TextButton.icon(
+            onPressed: () => showMonthlyWrappedSheet(context, reportMonth),
+            icon: const Icon(
+              Icons.auto_awesome_rounded,
+              size: 17,
+              color: Color(0xFFF59E0B),
+            ),
+            label: const Text(
+              '本月回顧卡',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilterChip(

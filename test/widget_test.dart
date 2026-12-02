@@ -80,7 +80,10 @@ void main() {
 
       await tester.tap(find.text('設定'));
       await tester.pumpAndSettle();
-      expect(find.text('分類與常用詞管理'), findsOneWidget);
+      expect(find.text('《Our Notes》推角應援主題色'), findsOneWidget);
+      expect(find.text('每週固定課表設定'), findsOneWidget);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+      await tester.pumpAndSettle();
       expect(find.text('JSON 本地備份與還原（純離線）'), findsOneWidget);
     },
   );

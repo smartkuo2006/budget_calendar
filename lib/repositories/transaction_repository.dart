@@ -44,9 +44,8 @@ class TransactionRepository {
     return db.delete('transactions', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// 計算「目前個人錢包剩餘總額」：
-  /// 公式 = 累計個人加錢 (`type='income' AND scope='personal'`)
-  ///      - 累計個人花費 (`type='expense' AND scope='personal'`)
+  /// 計算「目前個人錢包可用剩餘總額」：
+  /// 公式 = 累計個人加錢 - 累計個人花費 - 鎖進「夢想存錢撲滿」的金額
   /// 公費支出 (`scope='public'`) 不會扣除個人錢包餘額。
   Future<int> getPersonalWalletBalance() async {
     final db = await _appDatabase.database;
@@ -63,7 +62,29 @@ class TransactionRepository {
       ) AS balance
       FROM transactions
     ''');
-    return Sqflite.firstIntValue(rows) ?? 0;
+    final netTx = Sqflite.firstIntValue(rows) ?? 0;
+
+    final piggyRows = await db.rawQuery(
+      'SELECT COALESCE(SUM(saved_amount), 0) AS locked FROM savings_goals',
+    );
+    final lockedPiggy = Sqflite.firstIntValue(piggyRows) ?? 0;
+    return netTx - lockedPiggy;
+  }
+
+  /// 取得最早一筆帳目或喝水紀錄的日期（供「零消費日星星徽章」判斷起算日）
+  Future<String?> getEarliestActivityDate() async {
+    final db = await _appDatabase.database;
+    final rows = await db.rawQuery('''
+      SELECT MIN(d) AS min_date FROM (
+        SELECT MIN(date) AS d FROM transactions
+        UNION ALL
+        SELECT MIN(date) AS d FROM water_logs
+        UNION ALL
+        SELECT MIN(date) AS d FROM events
+      ) WHERE d IS NOT NULL
+    ''');
+    if (rows.isEmpty) return null;
+    return rows.first['min_date'] as String?;
   }
 
   /// 計算「目前公費剩餘總額」：
@@ -278,6 +299,7 @@ class TransactionRepository {
         t.category_id AS t_category_id,
         t.event_id AS t_event_id,
         t.item_note AS t_item_note,
+        t.receipt_path AS t_receipt_path,
         t.date AS t_date,
         t.created_at AS t_created_at,
         c.id AS c_id,
@@ -311,6 +333,7 @@ class TransactionRepository {
             'category_id': row['t_category_id'],
             'event_id': row['t_event_id'],
             'item_note': row['t_item_note'],
+            'receipt_path': row['t_receipt_path'],
             'date': row['t_date'],
             'created_at': row['t_created_at'],
           });

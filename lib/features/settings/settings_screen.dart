@@ -8,7 +8,10 @@ import '../../core/constants/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/app_providers.dart';
 import '../../repositories/backup_repository.dart';
+import '../calendar_home/widgets/carrier_barcode_sheet.dart';
 import 'category_manager_screen.dart';
+import 'character_theme_sheet.dart';
+import 'weekly_courses_sheet.dart';
 
 /// 頁籤 3：設定（v1.1：新增深淺色主題模式切換、常用詞與分類管理、生活費／4杯喝水目標、JSON 本地備份還原）
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -111,6 +114,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Text('• 待辦事項：${preview.events.length} 筆'),
                 Text('• 記帳明細：${preview.transactions.length} 筆'),
                 Text('• 喝水紀錄：${preview.waterLogs.length} 天'),
+                if (preview.savingsGoals.isNotEmpty)
+                  Text('• 夢想撲滿：${preview.savingsGoals.length} 個'),
+                if (preview.debts.isNotEmpty)
+                  Text('• 代墊欠款：${preview.debts.length} 筆'),
+                if (preview.weeklyCourses.isNotEmpty)
+                  Text('• 固定課表：${preview.weeklyCourses.length} 天'),
               ],
             ),
             actions: [
@@ -240,6 +249,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(appThemeModeProvider).value ?? ThemeMode.light;
+    final selectedCharTheme = ref.watch(selectedCharacterThemeProvider).value;
+    final carrierBarcode = ref.watch(carrierBarcodeProvider).value ?? '';
+    final weeklyCourses = ref.watch(weeklyCoursesProvider).value ?? const {};
     final quickTopUp = ref.watch(quickTopUpAmountProvider).value ?? 6000;
     final waterGoal = ref.watch(waterDailyGoalProvider).value ?? 4;
     final categoriesAsync = ref.watch(allCategoriesProvider);
@@ -312,8 +324,90 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       },
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  const Divider(height: 1),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.16),
+                      child: Icon(
+                        Icons.palette_rounded,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                    title: const Text(
+                      '《Our Notes》推角應援主題色',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: Text(
+                      selectedCharTheme == null
+                          ? '目前：預設清爽藍'
+                          : '目前推角：$selectedCharTheme',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => showCharacterThemeSheet(context),
+                  ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // 1b. 學生實用工具設定（每週固定課表 ＆ 發票載具條碼）
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: 0.14),
+                    child: Icon(
+                      Icons.menu_book_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  title: const Text(
+                    '每週固定課表設定',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    weeklyCourses.isEmpty
+                        ? '尚未設定（設定後首頁自動提醒當日課程）'
+                        : '已設定 ${weeklyCourses.length} 天的課程提醒',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showWeeklyCoursesSheet(context),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: AppColors.memoDot.withValues(alpha: 0.14),
+                    child: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      color: AppColors.memoDot,
+                    ),
+                  ),
+                  title: const Text(
+                    '手機發票載具條碼',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    carrierBarcode.isEmpty
+                        ? '尚未綁定（綁定後首頁可一鍵彈出給店員刷）'
+                        : '目前條碼：$carrierBarcode',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showCarrierBarcodeSheet(context),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),

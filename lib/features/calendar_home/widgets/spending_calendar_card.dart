@@ -16,10 +16,12 @@ class SpendingCalendarCard extends ConsumerWidget {
     final focusedMonth = ref.watch(focusedMonthProvider);
     final selectedDate = ref.watch(selectedDateProvider);
     final summariesAsync = ref.watch(monthDailySummariesProvider);
+    final earliestDate = ref.watch(earliestActivityDateProvider).value;
     final summaries =
         summariesAsync.value ?? const <String, DailyCalendarSummary>{};
 
     final now = DateTime.now();
+    final todayMidnight = DateTime(now.year, now.month, now.day);
     final isTodaySelected =
         isSameDay(selectedDate, now) &&
         focusedMonth.year == now.year &&
@@ -99,12 +101,13 @@ class SpendingCalendarCard extends ConsumerWidget {
             const Padding(
               padding: EdgeInsets.only(bottom: 8, top: 2),
               child: Wrap(
-                spacing: 12,
+                spacing: 10,
                 alignment: WrapAlignment.center,
                 children: [
-                  _LegendItem(color: AppColors.memoDot, label: '備忘'),
+                  _LegendItem(color: AppColors.memoDot, label: '待辦'),
                   _LegendItem(color: AppColors.publicBadge, label: '公費'),
                   _LegendItem(color: Color(0xFF0EA5E9), label: '喝水'),
+                  _LegendStarItem(),
                   _LegendCakeItem(),
                 ],
               ),
@@ -147,6 +150,8 @@ class SpendingCalendarCard extends ConsumerWidget {
                 defaultBuilder: (context, day, focusedDay) => _DayCell(
                   day: day,
                   summary: summaries[Formatters.toDateKey(day)],
+                  earliestDate: earliestDate,
+                  todayMidnight: todayMidnight,
                   isSelected: false,
                   isToday: false,
                   isOutside: false,
@@ -154,6 +159,8 @@ class SpendingCalendarCard extends ConsumerWidget {
                 todayBuilder: (context, day, focusedDay) => _DayCell(
                   day: day,
                   summary: summaries[Formatters.toDateKey(day)],
+                  earliestDate: earliestDate,
+                  todayMidnight: todayMidnight,
                   isSelected: false,
                   isToday: true,
                   isOutside: false,
@@ -161,6 +168,8 @@ class SpendingCalendarCard extends ConsumerWidget {
                 selectedBuilder: (context, day, focusedDay) => _DayCell(
                   day: day,
                   summary: summaries[Formatters.toDateKey(day)],
+                  earliestDate: earliestDate,
+                  todayMidnight: todayMidnight,
                   isSelected: true,
                   isToday: isSameDay(day, now),
                   isOutside: false,
@@ -168,6 +177,8 @@ class SpendingCalendarCard extends ConsumerWidget {
                 outsideBuilder: (context, day, focusedDay) => _DayCell(
                   day: day,
                   summary: null,
+                  earliestDate: null,
+                  todayMidnight: todayMidnight,
                   isSelected: false,
                   isToday: false,
                   isOutside: true,
@@ -185,6 +196,8 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
     required this.summary,
+    required this.earliestDate,
+    required this.todayMidnight,
     required this.isSelected,
     required this.isToday,
     required this.isOutside,
@@ -192,18 +205,30 @@ class _DayCell extends StatelessWidget {
 
   final DateTime day;
   final DailyCalendarSummary? summary;
+  final String? earliestDate;
+  final DateTime todayMidnight;
   final bool isSelected;
   final bool isToday;
   final bool isOutside;
 
   @override
   Widget build(BuildContext context) {
+    final accentColor = Theme.of(context).colorScheme.primary;
     final birthdays = isOutside
         ? const <CharacterBirthday>[]
         : CharacterBirthdays.forDate(day);
     final hasBirthday = birthdays.isNotEmpty;
     final personalExpense = summary?.personalExpense ?? 0;
     final personalIncome = summary?.personalIncome ?? 0;
+
+    final dayMidnight = DateTime(day.year, day.month, day.day);
+    final dayKey = Formatters.toDateKey(dayMidnight);
+    final isNoSpendDay =
+        !isOutside &&
+        earliestDate != null &&
+        dayMidnight.isBefore(todayMidnight) &&
+        dayKey.compareTo(earliestDate!) >= 0 &&
+        personalExpense == 0;
 
     // 決定中間那行要顯示什麼：優先顯示個人花費 -> 個人加錢 -> 壽星名字
     String? middleLabel;
@@ -221,17 +246,17 @@ class _DayCell extends StatelessWidget {
     }
 
     final bgColor = isSelected
-        ? AppColors.primary
+        ? accentColor
         : isToday
-        ? AppColors.primary.withValues(alpha: 0.08)
+        ? accentColor.withValues(alpha: 0.10)
         : (hasBirthday
               ? birthdays.first.color.withValues(alpha: 0.07)
               : Colors.transparent);
 
     final borderColor = isSelected
-        ? AppColors.primary
+        ? accentColor
         : isToday
-        ? AppColors.primary.withValues(alpha: 0.45)
+        ? accentColor.withValues(alpha: 0.50)
         : (hasBirthday
               ? birthdays.first.color.withValues(alpha: 0.35)
               : Colors.transparent);
@@ -277,6 +302,15 @@ class _DayCell extends StatelessWidget {
                   color: isSelected
                       ? Colors.amberAccent
                       : birthdays.first.color,
+                ),
+              ] else if (isNoSpendDay) ...[
+                const SizedBox(width: 1.5),
+                Icon(
+                  Icons.star_rounded,
+                  size: 10.5,
+                  color: isSelected
+                      ? Colors.amberAccent
+                      : const Color(0xFFF59E0B),
                 ),
               ],
             ],
@@ -381,6 +415,25 @@ class _LegendCakeItem extends StatelessWidget {
         SizedBox(width: 3),
         Text(
           '角色生日',
+          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
+      ],
+    );
+  }
+}
+
+class _LegendStarItem extends StatelessWidget {
+  const _LegendStarItem();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.star_rounded, size: 12, color: Color(0xFFF59E0B)),
+        SizedBox(width: 2),
+        Text(
+          '零消費日',
           style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
         ),
       ],

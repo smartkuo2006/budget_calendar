@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/constants/app_colors.dart';
 import '../core/constants/character_birthdays.dart';
 import '../core/database/app_database.dart';
 import '../core/utils/formatters.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
+import '../models/extra_feature_models.dart';
 import '../models/transaction_model.dart';
 import '../repositories/backup_repository.dart';
 import '../repositories/category_repository.dart';
 import '../repositories/event_repository.dart';
+import '../repositories/extra_features_repository.dart';
 import '../repositories/transaction_repository.dart';
 import '../repositories/water_repository.dart';
 
@@ -38,6 +41,12 @@ final backupRepositoryProvider = Provider<BackupRepository>((ref) {
 
 final waterRepositoryProvider = Provider<WaterRepository>((ref) {
   return WaterRepository(ref.watch(appDatabaseProvider));
+});
+
+final extraFeaturesRepositoryProvider = Provider<ExtraFeaturesRepository>((
+  ref,
+) {
+  return ExtraFeaturesRepository(ref.watch(appDatabaseProvider));
 });
 
 /// 資料變動版本計數器：每當新增/修改/刪除帳目、備忘或分類時遞增，觸發相關畫面自動刷新
@@ -345,4 +354,99 @@ final reportMonthWaterMapProvider = FutureProvider<Map<String, int>>((
   return ref
       .watch(waterRepositoryProvider)
       .getMonthWaterMap(Formatters.toMonthKey(month));
+});
+
+/// 《Our Notes》推角應援主題色選擇（null = 預設清爽藍；否則儲存角色姓名）
+class SelectedCharacterThemeNotifier extends AsyncNotifier<String?> {
+  static const String _prefsKey = 'selected_character_theme';
+
+  @override
+  Future<String?> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString(_prefsKey);
+    if (name == null || name.isEmpty) return null;
+    return name;
+  }
+
+  Future<void> selectCharacter(String? characterName) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (characterName == null || characterName.isEmpty) {
+      await prefs.remove(_prefsKey);
+      state = const AsyncData(null);
+    } else {
+      await prefs.setString(_prefsKey, characterName);
+      state = AsyncData(characterName);
+    }
+  }
+}
+
+final selectedCharacterThemeProvider =
+    AsyncNotifierProvider<SelectedCharacterThemeNotifier, String?>(
+      SelectedCharacterThemeNotifier.new,
+    );
+
+/// 根據目前選取的推角自動解析主題代表色
+final themeSeedColorProvider = Provider<Color>((ref) {
+  final charName = ref.watch(selectedCharacterThemeProvider).value;
+  if (charName == null) return AppColors.primary;
+  for (final c in CharacterBirthdays.all) {
+    if (c.name == charName) return c.color;
+  }
+  return AppColors.primary;
+});
+
+/// 手機發票載具條碼儲存（如 `/ABC1234`）
+class CarrierBarcodeNotifier extends AsyncNotifier<String> {
+  static const String _prefsKey = 'invoice_carrier_barcode';
+
+  @override
+  Future<String> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_prefsKey) ?? '';
+  }
+
+  Future<void> setBarcode(String rawCode) async {
+    final normalized = rawCode.trim().toUpperCase();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, normalized);
+    state = AsyncData(normalized);
+  }
+}
+
+final carrierBarcodeProvider =
+    AsyncNotifierProvider<CarrierBarcodeNotifier, String>(
+      CarrierBarcodeNotifier.new,
+    );
+
+/// 夢想存錢撲滿清單與鎖定總金額
+final savingsGoalsProvider = FutureProvider<List<SavingsGoalModel>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(extraFeaturesRepositoryProvider).getAllSavingsGoals();
+});
+
+final totalPiggyLockedProvider = FutureProvider<int>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref
+      .watch(extraFeaturesRepositoryProvider)
+      .getTotalLockedInPiggyBanks();
+});
+
+/// 幫朋友代墊／待收待還紀錄清單
+final debtsProvider = FutureProvider<List<DebtRecordModel>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(extraFeaturesRepositoryProvider).getAllDebts();
+});
+
+/// 每週固定課表（1 = 週一 ... 7 = 週日）
+final weeklyCoursesProvider = FutureProvider<Map<int, String>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(extraFeaturesRepositoryProvider).getWeeklyCoursesMap();
+});
+
+/// 最早開始使用 App 的活動日期（供零消費日星星徽章起算）
+final earliestActivityDateProvider = FutureProvider<String?>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(transactionRepositoryProvider).getEarliestActivityDate();
 });

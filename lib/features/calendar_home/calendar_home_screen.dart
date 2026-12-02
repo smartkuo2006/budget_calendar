@@ -4,11 +4,17 @@ import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/character_birthdays.dart';
+import '../../core/utils/formatters.dart';
+import '../../models/extra_feature_models.dart';
 import '../../providers/app_providers.dart';
+import 'widgets/birthday_confetti_overlay.dart';
 import 'widgets/birthday_overview_sheet.dart';
+import 'widgets/carrier_barcode_sheet.dart';
 import 'widgets/daily_memo_card.dart';
 import 'widgets/daily_transactions_card.dart';
+import 'widgets/debts_tracker_sheet.dart';
 import 'widgets/overdue_rollover_banner.dart';
+import 'widgets/savings_goals_sheet.dart';
 import 'widgets/spending_calendar_card.dart';
 import 'widgets/top_up_sheet.dart';
 import 'widgets/transaction_entry_sheet.dart';
@@ -16,128 +22,293 @@ import 'widgets/transaction_search_sheet.dart';
 import 'widgets/wallet_summary_card.dart';
 import 'widgets/water_tracker_card.dart';
 
-/// 頁籤 1：月曆首頁（v1.1：整合搜尋、深色模式快切、僅限當天記帳、未完成待辦順延、4杯喝水目標與角色生日）
-class CalendarHomeScreen extends ConsumerWidget {
+/// 頁籤 1：月曆首頁（v2.0 完全體：整合載具條碼、撲滿、代墊待收、今日課表提示、慶生彩帶特效與零消費日徽章）
+class CalendarHomeScreen extends ConsumerStatefulWidget {
   const CalendarHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CalendarHomeScreen> createState() => _CalendarHomeScreenState();
+}
+
+class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
+  int _confettiTrigger = 0;
+  bool _checkedInitialTodayBirthday = false;
+
+  @override
+  Widget build(BuildContext context) {
     final selectedDate = ref.watch(selectedDateProvider);
     final dayBirthdays = ref.watch(selectedDateBirthdaysProvider);
+    final weeklyCourses = ref.watch(weeklyCoursesProvider).value ?? const {};
+    final lockedPiggy = ref.watch(totalPiggyLockedProvider).value ?? 0;
+    final debts = ref.watch(debtsProvider).value ?? const <DebtRecordModel>[];
+    final pendingOwedToMe = debts
+        .where((d) => !d.isSettled && d.direction == DebtDirection.owedToMe)
+        .fold<int>(0, (s, d) => s + d.amount);
+
     final dateTitle = DateFormat('M月d日（E）', 'zh_TW').format(selectedDate);
     final now = DateTime.now();
     final isToday = isSameDay(selectedDate, now);
+    final todayBirthdays = CharacterBirthdays.forDate(now);
+    final dayCourseText = weeklyCourses[selectedDate.weekday] ?? '';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('記帳行事曆'),
-        actions: [
-          IconButton(
-            tooltip: '搜尋歷史帳目',
-            onPressed: () => showTransactionSearchSheet(context),
-            icon: const Icon(Icons.search_rounded),
-          ),
-          IconButton(
-            tooltip: 'Our Notes 角色生日一覽',
-            onPressed: () => showBirthdayOverviewSheet(context),
-            icon: const Icon(Icons.cake_rounded, color: Color(0xFFEC407A)),
-          ),
-          IconButton(
-            tooltip: context.isDark ? '切換淺色模式' : '切換深色模式',
-            onPressed: () {
-              ref
-                  .read(appThemeModeProvider.notifier)
-                  .toggleLightDark(Theme.of(context).brightness);
-            },
-            icon: Icon(
-              context.isDark
-                  ? Icons.light_mode_rounded
-                  : Icons.dark_mode_outlined,
+    // 若今天剛好是某位角色生日，首次開啟首頁自動飄一波慶生彩帶！
+    if (!_checkedInitialTodayBirthday) {
+      _checkedInitialTodayBirthday = true;
+      if (todayBirthdays.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _confettiTrigger++);
+        });
+      }
+    }
+
+    final confettiColor = dayBirthdays.isNotEmpty
+        ? dayBirthdays.first.color
+        : (todayBirthdays.isNotEmpty
+              ? todayBirthdays.first.color
+              : Theme.of(context).colorScheme.primary);
+
+    return BirthdayConfettiOverlay(
+      triggerCount: _confettiTrigger,
+      primaryColor: confettiColor,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('記帳行事曆'),
+          actions: [
+            IconButton(
+              tooltip: '手機發票載具條碼',
+              onPressed: () => showCarrierBarcodeSheet(context),
+              icon: const Icon(Icons.qr_code_scanner_rounded),
             ),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 92),
-        children: [
-          // 1. 頂部個人錢包 ＆ 公費帳戶雙餘額卡片
-          WalletSummaryCard(
-            onTapAddMoney: (scope) =>
-                showTopUpSheet(context, initialScope: scope),
-          ),
-          const SizedBox(height: 12),
-          // 2. 直看每日花費、加錢與角色生日的互動月曆
-          const SpendingCalendarCard(),
-          const SizedBox(height: 14),
-          // 3. 所選日期標題列
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
+            IconButton(
+              tooltip: '搜尋歷史帳目',
+              onPressed: () => showTransactionSearchSheet(context),
+              icon: const Icon(Icons.search_rounded),
+            ),
+            IconButton(
+              tooltip: 'Our Notes 角色生日一覽',
+              onPressed: () => showBirthdayOverviewSheet(context),
+              icon: const Icon(Icons.cake_rounded, color: Color(0xFFEC407A)),
+            ),
+            IconButton(
+              tooltip: context.isDark ? '切換淺色模式' : '切換深色模式',
+              onPressed: () {
+                ref
+                    .read(appThemeModeProvider.notifier)
+                    .toggleLightDark(Theme.of(context).brightness);
+              },
+              icon: Icon(
+                context.isDark
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_outlined,
+              ),
+            ),
+            const SizedBox(width: 2),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 92),
+          children: [
+            // 1. 頂部個人錢包 ＆ 公費帳戶雙餘額卡片
+            WalletSummaryCard(
+              onTapAddMoney: (scope) =>
+                  showTopUpSheet(context, initialScope: scope),
+            ),
+            const SizedBox(height: 8),
+            // 1b. 夢想存錢撲滿 ＆ 朋友代墊待收 雙快捷工具列
+            Row(
               children: [
-                Text(
-                  dateTitle,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: context.textPrimaryColor,
+                Expanded(
+                  child: _MiniFeatureButton(
+                    icon: Icons.savings_rounded,
+                    iconColor: const Color(0xFFEC407A),
+                    label: lockedPiggy > 0
+                        ? '夢想撲滿 ${Formatters.currency(lockedPiggy)}'
+                        : '夢想存錢撲滿',
+                    onTap: () => showSavingsGoalsSheet(context),
                   ),
                 ),
-                if (isToday) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      '今天',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
-                      ),
-                    ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MiniFeatureButton(
+                    icon: Icons.handshake_rounded,
+                    iconColor: Theme.of(context).colorScheme.primary,
+                    label: pendingOwedToMe > 0
+                        ? '待收代墊 ${Formatters.currency(pendingOwedToMe)}'
+                        : '代墊／誰欠我錢',
+                    onTap: () => showDebtsTrackerSheet(context),
                   ),
-                ],
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: 8),
-          // 4. 若過去（如昨天）有未完成待辦事項，貼心提示一鍵順延到今天
-          const OverdueRolloverBanner(),
-          // 5. 若所選日期有角色過生日，顯示專屬角色慶生橫幅卡
-          for (final char in dayBirthdays) ...[
-            _BirthdayCelebrationCard(birthday: char),
             const SizedBox(height: 10),
+            // 2. 直看每日花費、零消費星星與角色生日的互動月曆
+            const SpendingCalendarCard(),
+            const SizedBox(height: 14),
+            // 3. 所選日期標題列
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  Text(
+                    dateTitle,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: context.textPrimaryColor,
+                    ),
+                  ),
+                  if (isToday) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '今天',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            // 3b. 若該星期幾有設定固定課表，貼心顯示單行課程提醒！
+            if (dayCourseText.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.menu_book_rounded,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '今日課程：$dayCourseText',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: context.textPrimaryColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            // 4. 若過去有未完成待辦事項，貼心提示一鍵順延到今天
+            const OverdueRolloverBanner(),
+            // 5. 若所選日期有角色過生日，顯示慶生卡片（點一下可再次噴發慶生彩帶！）
+            for (final char in dayBirthdays) ...[
+              _BirthdayCelebrationCard(
+                birthday: char,
+                onTapCelebrate: () => setState(() => _confettiTrigger++),
+              ),
+              const SizedBox(height: 10),
+            ],
+            // 6. 當日喝水紀錄卡片（預設目標一天 4 杯）
+            const WaterTrackerCard(),
+            const SizedBox(height: 10),
+            // 7. 今日待辦事項打勾卡片
+            const DailyMemoCard(),
+            const SizedBox(height: 10),
+            // 8. 當日收支明細卡片（支援左滑／長按複製與刪除＋查看收據照片）
+            const DailyTransactionsCard(),
           ],
-          // 6. 當日喝水紀錄卡片（預設目標一天 4 杯）
-          const WaterTrackerCard(),
-          const SizedBox(height: 10),
-          // 7. 今日待辦事項打勾卡片
-          const DailyMemoCard(),
-          const SizedBox(height: 10),
-          // 8. 當日收支明細卡片（支援左滑／長按複製與刪除）
-          const DailyTransactionsCard(),
-        ],
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () {
+            if (!isToday) {
+              final today = DateTime.now();
+              ref.read(focusedMonthProvider.notifier).setMonth(today);
+              ref.read(selectedDateProvider.notifier).selectDate(today);
+            }
+            showTransactionEntrySheet(context);
+          },
+          icon: Icon(isToday ? Icons.edit_note_rounded : Icons.today_rounded),
+          label: Text(
+            isToday ? '記一筆' : '回今天記帳',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
+        ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          if (!isToday) {
-            final today = DateTime.now();
-            ref.read(focusedMonthProvider.notifier).setMonth(today);
-            ref.read(selectedDateProvider.notifier).selectDate(today);
-          }
-          showTransactionEntrySheet(context);
-        },
-        icon: Icon(isToday ? Icons.edit_note_rounded : Icons.today_rounded),
-        label: Text(
-          isToday ? '記一筆' : '回今天記帳',
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+    );
+  }
+}
+
+class _MiniFeatureButton extends StatelessWidget {
+  const _MiniFeatureButton({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.cardBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: context.borderColor),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: iconColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: context.textPrimaryColor,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: context.textHintColor,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -145,56 +316,65 @@ class CalendarHomeScreen extends ConsumerWidget {
 }
 
 class _BirthdayCelebrationCard extends StatelessWidget {
-  const _BirthdayCelebrationCard({required this.birthday});
+  const _BirthdayCelebrationCard({
+    required this.birthday,
+    required this.onTapCelebrate,
+  });
+
   final CharacterBirthday birthday;
+  final VoidCallback onTapCelebrate;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: birthday.color.withValues(alpha: 0.45),
-          width: 1.2,
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTapCelebrate,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: context.cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: birthday.color.withValues(alpha: 0.45),
+            width: 1.2,
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: birthday.color.withValues(alpha: 0.16),
-              shape: BoxShape.circle,
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: birthday.color.withValues(alpha: 0.16),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.cake_rounded, size: 20, color: birthday.color),
             ),
-            child: Icon(Icons.cake_rounded, size: 20, color: birthday.color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '🎂 ${birthday.monthDayLabel} ${birthday.name} 生日快樂！',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: context.textPrimaryColor,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '🎂 ${birthday.monthDayLabel} ${birthday.name} 生日快樂！',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: context.textPrimaryColor,
+                    ),
                   ),
-                ),
-                Text(
-                  'BanG Dream! Our Notes ｜ ${birthday.band}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: context.textSecondaryColor,
-                    fontWeight: FontWeight.w600,
+                  Text(
+                    '${birthday.band} · 點一下卡片撒彩帶慶生 🎉',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: context.textSecondaryColor,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

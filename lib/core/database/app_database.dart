@@ -10,7 +10,7 @@ class AppDatabase {
     : _databaseFactory = databaseFactory,
       _customDbPath = customDbPath;
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static const String dbFileName = 'budget_calendar.db';
 
   final DatabaseFactory? _databaseFactory;
@@ -65,9 +65,48 @@ class AppDatabase {
               'ALTER TABLE events ADD COLUMN is_completed INTEGER NOT NULL DEFAULT 0',
             );
           }
+          if (oldVersion < 4) {
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN receipt_path TEXT NULL',
+            );
+            await _createV4ExtraTables(db);
+          }
         },
       ),
     );
+  }
+
+  static Future<void> _createV4ExtraTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS savings_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        target_amount INTEGER NOT NULL CHECK(target_amount > 0),
+        saved_amount INTEGER NOT NULL DEFAULT 0 CHECK(saved_amount >= 0),
+        color_hex TEXT NOT NULL DEFAULT '#EC407A',
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS debts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_name TEXT NOT NULL,
+        item_note TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK(amount > 0),
+        direction TEXT NOT NULL CHECK(direction IN ('owed_to_me', 'i_owe')),
+        is_settled INTEGER NOT NULL DEFAULT 0,
+        date TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS weekly_courses (
+        weekday INTEGER PRIMARY KEY CHECK(weekday BETWEEN 1 AND 7),
+        courses_text TEXT NOT NULL DEFAULT ''
+      )
+    ''');
   }
 
   static Future<void> _createWaterLogsTable(DatabaseExecutor db) async {
@@ -115,6 +154,7 @@ class AppDatabase {
         category_id INTEGER NOT NULL,
         event_id INTEGER NULL,
         item_note TEXT NOT NULL DEFAULT '',
+        receipt_path TEXT NULL,
         date TEXT NOT NULL,
         created_at TEXT NOT NULL,
         FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
@@ -137,6 +177,7 @@ class AppDatabase {
       'CREATE INDEX idx_transactions_event ON transactions(event_id)',
     );
     await _createWaterLogsTable(db);
+    await _createV4ExtraTables(db);
   }
 
   /// 寫入貼合學生日常的預設彩色分類與常用詞快捷鍵

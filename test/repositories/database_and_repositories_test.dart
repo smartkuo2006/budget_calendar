@@ -3,10 +3,12 @@ import 'package:budget_calendar/core/database/app_database.dart';
 import 'package:budget_calendar/core/utils/quick_math_evaluator.dart';
 import 'package:budget_calendar/models/category_model.dart';
 import 'package:budget_calendar/models/event_model.dart';
+import 'package:budget_calendar/models/extra_feature_models.dart';
 import 'package:budget_calendar/models/transaction_model.dart';
 import 'package:budget_calendar/repositories/backup_repository.dart';
 import 'package:budget_calendar/repositories/category_repository.dart';
 import 'package:budget_calendar/repositories/event_repository.dart';
+import 'package:budget_calendar/repositories/extra_features_repository.dart';
 import 'package:budget_calendar/repositories/transaction_repository.dart';
 import 'package:budget_calendar/repositories/water_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -328,70 +330,200 @@ void main() {
       },
     );
 
-    test('evaluates +/- quick math, searches keywords, and rolls over overdue tasks', () async {
-      // 1. 驗證數字鍵盤 + / - 順手算
-      expect(QuickMathEvaluator.evaluate('39+25'), equals(64));
-      expect(QuickMathEvaluator.evaluate('150-30+15'), equals(135));
-      expect(QuickMathEvaluator.evaluate('39+'), equals(39));
+    test(
+      'evaluates +/- quick math, searches keywords, and rolls over overdue tasks',
+      () async {
+        // 1. 驗證數字鍵盤 + / - 順手算
+        expect(QuickMathEvaluator.evaluate('39+25'), equals(64));
+        expect(QuickMathEvaluator.evaluate('150-30+15'), equals(135));
+        expect(QuickMathEvaluator.evaluate('39+'), equals(39));
 
-      // 2. 驗證關鍵字搜尋帳目
+        // 2. 驗證關鍵字搜尋帳目
+        final categories = await categoryRepo.getAllCategories();
+        final transportCat = categories.firstWhere((c) => c.name == '交通');
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 25,
+            type: TransactionType.expense,
+            categoryId: transportCat.id!,
+            itemNote: '搭捷運去學校',
+            date: '2026-12-01',
+            createdAt: '2026-12-01T08:00:00',
+          ),
+        );
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 25,
+            type: TransactionType.expense,
+            categoryId: transportCat.id!,
+            itemNote: '搭捷運回家',
+            date: '2026-12-02',
+            createdAt: '2026-12-02T18:00:00',
+          ),
+        );
+        final searchHits = await txRepo.searchTransactions('捷運');
+        expect(searchHits.length, equals(2));
+
+        // 3. 驗證昨天未完成待辦一鍵順延至今天
+        final overdueId = await eventRepo.insertEvent(
+          const EventModel(
+            date: '2026-12-01',
+            title: '繳交社團企劃書',
+            isCompleted: false,
+            createdAt: '2026-12-01T10:00:00',
+          ),
+        );
+        final doneId = await eventRepo.insertEvent(
+          const EventModel(
+            date: '2026-12-01',
+            title: '已完成事項不順延',
+            isCompleted: true,
+            createdAt: '2026-12-01T11:00:00',
+          ),
+        );
+        expect(doneId, greaterThan(0));
+
+        final overdueList = await eventRepo.getOverdueUncompletedEvents(
+          '2026-12-02',
+        );
+        expect(overdueList.length, equals(1));
+        expect(overdueList.single.id, equals(overdueId));
+
+        await eventRepo.rolloverEventsToDate([overdueId], '2026-12-02');
+        expect(
+          await eventRepo.getOverdueUncompletedEvents('2026-12-02'),
+          isEmpty,
+        );
+        final todayTasks = await eventRepo.getEventsByDate('2026-12-02');
+        expect(todayTasks.single.title, equals('繳交社團企劃書'));
+      },
+    );
+
+    test(
+      'supports v2.0 piggy banks, debts, weekly courses, and JSON backup',
+      () async {
+        final extraRepo = ExtraFeaturesRepository(appDb);
+        final categories = await categoryRepo.getAllCategories();
+        final allowanceCat = categories.firstWhere((c) => c.name == '生活費');
+
+        // 存入個人錢包 6000
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 6000,
+            type: TransactionType.income,
+            scope: ExpenseScope.personal,
+            categoryId: allowanceCat.id!,
+            itemNote: '上學生活費',
+            receiptPath: 'data:image/jpeg;base64,AA==',
+            date: '2026-12-03',
+            createdAt: '2026-12-03T08:00:00',
+          ),
+        );
+        expect(await txRepo.getPersonalWalletBalance(), equals(6000));
+
+        // 建立夢想撲滿並投入 1500 -> 日常可用個人錢包自動變為 4500！
+        final goalId = await extraRepo.insertSavingsGoal(
+          const SavingsGoalModel(
+            title: '買演唱會門票',
+            targetAmount: 2500,
+            createdAt: '2026-12-03T09:00:00',
+          ),
+        );
+        await extraRepo.adjustSavingsGoalAmount(goalId, 1500);
+        expect(await extraRepo.getTotalLockedInPiggyBanks(), equals(1500));
+        expect(await txRepo.getPersonalWalletBalance(), equals(4500));
+
+        // 新增幫朋友代墊紀錄與每週固定課表
+        final debtId = await extraRepo.insertDebt(
+          const DebtRecordModel(
+            personName: '阿明',
+            itemNote: '代買飲料',
+            amount: 60,
+            direction: DebtDirection.owedToMe,
+            date: '2026-12-03',
+            createdAt: '2026-12-03T12:00:00',
+          ),
+        );
+        await extraRepo.setDebtSettled(debtId, true);
+        await extraRepo.setWeekdayCourses(1, '早八微積分、下午程式設計');
+
+        // 驗證 JSON 完整備份與還原
+        final jsonStr = await backupRepo.exportToJsonString();
+        await backupRepo.resetAllData();
+        expect(await extraRepo.getTotalLockedInPiggyBanks(), equals(0));
+
+        final preview = backupRepo.validateAndParseJson(jsonStr);
+        expect(preview.savingsGoals.length, equals(1));
+        expect(preview.debts.length, equals(1));
+        expect(preview.weeklyCourses[1], equals('早八微積分、下午程式設計'));
+
+        await backupRepo.restoreFromPreview(preview);
+        expect(await txRepo.getPersonalWalletBalance(), equals(4500));
+        final txDay = await txRepo.getTransactionsByDate('2026-12-03');
+        expect(txDay.single.transaction.hasReceipt, isTrue);
+      },
+    );
+
+    test('supports v2.0 piggy banks, debts, weekly courses, and JSON backup', () async {
+      final extraRepo = ExtraFeaturesRepository(appDb);
       final categories = await categoryRepo.getAllCategories();
-      final transportCat = categories.firstWhere((c) => c.name == '交通');
+      final allowanceCat = categories.firstWhere((c) => c.name == '生活費');
+
+      // 存入個人錢包 6000
       await txRepo.insertTransaction(
         TransactionModel(
-          amount: 25,
-          type: TransactionType.expense,
-          categoryId: transportCat.id!,
-          itemNote: '搭捷運去學校',
-          date: '2026-12-01',
-          createdAt: '2026-12-01T08:00:00',
+          amount: 6000,
+          type: TransactionType.income,
+          scope: ExpenseScope.personal,
+          categoryId: allowanceCat.id!,
+          itemNote: '上學生活費',
+          receiptPath: 'data:image/jpeg;base64,AA==',
+          date: '2026-12-03',
+          createdAt: '2026-12-03T08:00:00',
         ),
       );
-      await txRepo.insertTransaction(
-        TransactionModel(
-          amount: 25,
-          type: TransactionType.expense,
-          categoryId: transportCat.id!,
-          itemNote: '搭捷運回家',
-          date: '2026-12-02',
-          createdAt: '2026-12-02T18:00:00',
-        ),
-      );
-      final searchHits = await txRepo.searchTransactions('捷運');
-      expect(searchHits.length, equals(2));
+      expect(await txRepo.getPersonalWalletBalance(), equals(6000));
 
-      // 3. 驗證昨天未完成待辦一鍵順延至今天
-      final overdueId = await eventRepo.insertEvent(
-        const EventModel(
-          date: '2026-12-01',
-          title: '繳交社團企劃書',
-          isCompleted: false,
-          createdAt: '2026-12-01T10:00:00',
+      // 建立夢想撲滿並投入 1500 -> 日常可用個人錢包自動變為 4500！
+      final goalId = await extraRepo.insertSavingsGoal(
+        const SavingsGoalModel(
+          title: '買演唱會門票',
+          targetAmount: 2500,
+          createdAt: '2026-12-03T09:00:00',
         ),
       );
-      final doneId = await eventRepo.insertEvent(
-        const EventModel(
-          date: '2026-12-01',
-          title: '已完成事項不順延',
-          isCompleted: true,
-          createdAt: '2026-12-01T11:00:00',
+      await extraRepo.adjustSavingsGoalAmount(goalId, 1500);
+      expect(await extraRepo.getTotalLockedInPiggyBanks(), equals(1500));
+      expect(await txRepo.getPersonalWalletBalance(), equals(4500));
+
+      // 新增幫朋友代墊紀錄與每週固定課表
+      final debtId = await extraRepo.insertDebt(
+        const DebtRecordModel(
+          personName: '阿明',
+          itemNote: '代買飲料',
+          amount: 60,
+          direction: DebtDirection.owedToMe,
+          date: '2026-12-03',
+          createdAt: '2026-12-03T12:00:00',
         ),
       );
-      expect(doneId, greaterThan(0));
+      await extraRepo.setDebtSettled(debtId, true);
+      await extraRepo.setWeekdayCourses(1, '早八微積分、下午程式設計');
 
-      final overdueList = await eventRepo.getOverdueUncompletedEvents(
-        '2026-12-02',
-      );
-      expect(overdueList.length, equals(1));
-      expect(overdueList.single.id, equals(overdueId));
+      // 驗證 JSON 完整備份與還原
+      final jsonStr = await backupRepo.exportToJsonString();
+      await backupRepo.resetAllData();
+      expect(await extraRepo.getTotalLockedInPiggyBanks(), equals(0));
 
-      await eventRepo.rolloverEventsToDate([overdueId], '2026-12-02');
-      expect(
-        await eventRepo.getOverdueUncompletedEvents('2026-12-02'),
-        isEmpty,
-      );
-      final todayTasks = await eventRepo.getEventsByDate('2026-12-02');
-      expect(todayTasks.single.title, equals('繳交社團企劃書'));
+      final preview = backupRepo.validateAndParseJson(jsonStr);
+      expect(preview.savingsGoals.length, equals(1));
+      expect(preview.debts.length, equals(1));
+      expect(preview.weeklyCourses[1], equals('早八微積分、下午程式設計'));
+
+      await backupRepo.restoreFromPreview(preview);
+      expect(await txRepo.getPersonalWalletBalance(), equals(4500));
+      final txDay = await txRepo.getTransactionsByDate('2026-12-03');
+      expect(txDay.single.transaction.hasReceipt, isTrue);
     });
   });
 }

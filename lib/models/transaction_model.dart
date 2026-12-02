@@ -11,6 +11,7 @@ class TransactionModel {
     required this.categoryId,
     this.eventId,
     this.itemNote = '',
+    this.receiptPath,
     required this.date,
     required this.createdAt,
   });
@@ -22,8 +23,11 @@ class TransactionModel {
   final int categoryId;
   final int? eventId; // 可選填綁定當日備忘／活動
   final String itemNote; // 做什麼事的消費（例如：搭公車、搭捷運）
+  final String? receiptPath; // 選填收據／發票本機圖片路徑或 Data URI
   final String date; // YYYY-MM-DD
   final String createdAt; // ISO-8601
+
+  bool get hasReceipt => receiptPath != null && receiptPath!.trim().isNotEmpty;
 
   TransactionModel copyWith({
     int? id,
@@ -34,6 +38,8 @@ class TransactionModel {
     int? eventId,
     bool clearEventId = false,
     String? itemNote,
+    String? receiptPath,
+    bool clearReceiptPath = false,
     String? date,
     String? createdAt,
   }) {
@@ -45,6 +51,7 @@ class TransactionModel {
       categoryId: categoryId ?? this.categoryId,
       eventId: clearEventId ? null : (eventId ?? this.eventId),
       itemNote: itemNote ?? this.itemNote,
+      receiptPath: clearReceiptPath ? null : (receiptPath ?? this.receiptPath),
       date: date ?? this.date,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -59,6 +66,7 @@ class TransactionModel {
       'category_id': categoryId,
       'event_id': eventId,
       'item_note': itemNote,
+      'receipt_path': receiptPath,
       'date': date,
       'created_at': createdAt,
     };
@@ -80,6 +88,7 @@ class TransactionModel {
       categoryId: map['category_id'] as int,
       eventId: map['event_id'] as int?,
       itemNote: map['item_note'] as String? ?? '',
+      receiptPath: map['receipt_path'] as String?,
       date: map['date'] as String,
       createdAt:
           map['created_at'] as String? ?? DateTime.now().toIso8601String(),

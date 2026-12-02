@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/backup/receipt_image_helper.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/quick_math_evaluator.dart';
@@ -52,6 +53,7 @@ class _TransactionEntrySheetContentState
   final FocusNode _noteFocusNode = FocusNode();
   int? _selectedCategoryId;
   int? _selectedEventId;
+  String? _receiptPath;
   bool _saving = false;
 
   @override
@@ -64,6 +66,7 @@ class _TransactionEntrySheetContentState
     _noteController = TextEditingController(text: ex?.itemNote ?? '');
     _selectedCategoryId = ex?.categoryId;
     _selectedEventId = ex?.eventId ?? widget.preselectedEventId;
+    _receiptPath = ex?.receiptPath;
     _noteFocusNode.addListener(() {
       if (mounted) setState(() {});
     });
@@ -157,6 +160,7 @@ class _TransactionEntrySheetContentState
             categoryId: activeCategory.id!,
             eventId: _selectedEventId,
             itemNote: noteText,
+            receiptPath: _receiptPath,
             date: dateStr,
             createdAt: today.toIso8601String(),
           ),
@@ -174,6 +178,7 @@ class _TransactionEntrySheetContentState
             categoryId: activeCategory.id!,
             eventId: _selectedEventId,
             itemNote: noteText,
+            receiptPath: _receiptPath,
             date: dateStr,
             createdAt: widget.existing!.createdAt,
           ),
@@ -306,27 +311,56 @@ class _TransactionEntrySheetContentState
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              widget.existing == null
-                                  ? '📅 記帳日期：今天（$todayKey）'
-                                  : '📅 帳目日期：$targetDateKey',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: context.textSecondaryColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (_type == TransactionType.expense &&
-                                _scope == ExpenseScope.public)
-                              const Text(
-                                '公費獨立計算，不扣個人錢包',
+                            Expanded(
+                              child: Text(
+                                widget.existing == null
+                                    ? '📅 今天（$todayKey）'
+                                    : '📅 帳目日：$targetDateKey',
                                 style: TextStyle(
                                   fontSize: 11.5,
-                                  color: AppColors.publicBadge,
-                                  fontWeight: FontWeight.w700,
+                                  color: context.textSecondaryColor,
+                                  fontWeight: FontWeight.w600,
                                 ),
+                              ),
+                            ),
+                            // 📷 附上收據／發票照片按鈕（公費核銷或大筆消費超實用）
+                            ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: Icon(
+                                _receiptPath != null
+                                    ? Icons.check_circle_rounded
+                                    : Icons.camera_alt_outlined,
+                                size: 15,
+                                color: _receiptPath != null
+                                    ? AppColors.income
+                                    : context.textSecondaryColor,
+                              ),
+                              label: Text(
+                                _receiptPath != null ? '已附收據（點此重選）' : '附收據照片',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.textPrimaryColor,
+                                ),
+                              ),
+                              backgroundColor: context.cardBg,
+                              side: BorderSide(color: context.borderColor),
+                              onPressed: () async {
+                                final saved = await pickAndSaveReceiptImage();
+                                if (saved != null && mounted) {
+                                  setState(() => _receiptPath = saved);
+                                }
+                              },
+                            ),
+                            if (_receiptPath != null)
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: '移除收據照片',
+                                icon: const Icon(Icons.close_rounded, size: 16),
+                                onPressed: () {
+                                  setState(() => _receiptPath = null);
+                                },
                               ),
                           ],
                         ),

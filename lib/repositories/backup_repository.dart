@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../core/database/app_database.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
+import '../models/extra_feature_models.dart';
 import '../models/transaction_model.dart';
 import '../models/water_log_model.dart';
 
@@ -13,6 +14,9 @@ class BackupPreview {
     required this.events,
     required this.transactions,
     this.waterLogs = const [],
+    this.savingsGoals = const [],
+    this.debts = const [],
+    this.weeklyCourses = const {},
   });
 
   final String exportedAt;
@@ -20,6 +24,9 @@ class BackupPreview {
   final List<EventModel> events;
   final List<TransactionModel> transactions;
   final List<WaterLogModel> waterLogs;
+  final List<SavingsGoalModel> savingsGoals;
+  final List<DebtRecordModel> debts;
+  final Map<int, String> weeklyCourses;
 }
 
 class BackupFormatException implements Exception {
@@ -36,13 +43,19 @@ class BackupRepository {
 
   final AppDatabase _appDatabase;
 
-  /// 將資料庫完整序列化為格式化 JSON 字串（含喝水紀錄）
+  /// 將資料庫完整序列化為格式化 JSON 字串（含撲滿、代墊紀錄、課表與喝水紀錄）
   Future<String> exportToJsonString() async {
     final db = await _appDatabase.database;
     final categories = await db.query('categories', orderBy: 'id ASC');
     final events = await db.query('events', orderBy: 'id ASC');
     final transactions = await db.query('transactions', orderBy: 'id ASC');
     final waterLogs = await db.query('water_logs', orderBy: 'date ASC');
+    final savingsGoals = await db.query('savings_goals', orderBy: 'id ASC');
+    final debts = await db.query('debts', orderBy: 'id ASC');
+    final weeklyCourses = await db.query(
+      'weekly_courses',
+      orderBy: 'weekday ASC',
+    );
 
     final payload = <String, Object?>{
       'app_name': 'budget_calendar',
@@ -53,13 +66,16 @@ class BackupRepository {
         'events': events,
         'transactions': transactions,
         'water_logs': waterLogs,
+        'savings_goals': savingsGoals,
+        'debts': debts,
+        'weekly_courses': weeklyCourses,
       },
     };
 
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  /// 離線驗證 JSON 字串結構與外鍵合法性，回傳預覽資訊（尚未寫入資料庫）
+  /// 離線驗證 JSON 字串結構與外鍵合法性，回傳預覽資訊（向下相容舊版備份檔）
   BackupPreview validateAndParseJson(String jsonContent) {
     final Object? decoded;
     try {
@@ -85,6 +101,9 @@ class BackupRepository {
     final rawEvents = data['events'];
     final rawTransactions = data['transactions'];
     final rawWaterLogs = data['water_logs'];
+    final rawSavings = data['savings_goals'];
+    final rawDebts = data['debts'];
+    final rawCourses = data['weekly_courses'];
 
     if (rawCategories is! List ||
         rawEvents is! List ||
@@ -128,6 +147,39 @@ class BackupRepository {
                 .toList(growable: false)
           : const <WaterLogModel>[];
 
+      final savingsGoals = rawSavings is List
+          ? rawSavings
+                .map(
+                  (e) => SavingsGoalModel.fromMap(
+                    Map<String, Object?>.from(e as Map),
+                  ),
+                )
+                .toList(growable: false)
+          : const <SavingsGoalModel>[];
+
+      final debts = rawDebts is List
+          ? rawDebts
+                .map(
+                  (e) => DebtRecordModel.fromMap(
+                    Map<String, Object?>.from(e as Map),
+                  ),
+                )
+                .toList(growable: false)
+          : const <DebtRecordModel>[];
+
+      final weeklyCourses = <int, String>{};
+      if (rawCourses is List) {
+        for (final item in rawCourses) {
+          if (item is Map) {
+            final day = (item['weekday'] as num?)?.toInt();
+            final text = item['courses_text']?.toString().trim() ?? '';
+            if (day != null && day >= 1 && day <= 7 && text.isNotEmpty) {
+              weeklyCourses[day] = text;
+            }
+          }
+        }
+      }
+
       for (final tx in transactions) {
         if (tx.amount <= 0) {
           throw const BackupFormatException('備份檔內含有金額小於或等於 0 的異常帳目。');
@@ -139,7 +191,7 @@ class BackupRepository {
         }
         if (tx.eventId != null && !eventIds.contains(tx.eventId)) {
           throw BackupFormatException(
-            '帳目「${tx.itemNote}」參照了不存在的備忘 ID (${tx.eventId})。',
+            '帳目「${tx.itemNote}」參照了不存在的待辦 ID (${tx.eventId})。',
           );
         }
       }
@@ -150,6 +202,9 @@ class BackupRepository {
         events: events,
         transactions: transactions,
         waterLogs: waterLogs,
+        savingsGoals: savingsGoals,
+        debts: debts,
+        weeklyCourses: weeklyCourses,
       );
     } on BackupFormatException {
       rethrow;
@@ -166,6 +221,9 @@ class BackupRepository {
       await txn.delete('events');
       await txn.delete('categories');
       await txn.delete('water_logs');
+      await txn.delete('savings_goals');
+      await txn.delete('debts');
+      await txn.delete('weekly_courses');
 
       for (final category in preview.categories) {
         await txn.insert('categories', category.toMap());
@@ -179,10 +237,22 @@ class BackupRepository {
       for (final water in preview.waterLogs) {
         await txn.insert('water_logs', water.toMap());
       }
+      for (final goal in preview.savingsGoals) {
+        await txn.insert('savings_goals', goal.toMap());
+      }
+      for (final debt in preview.debts) {
+        await txn.insert('debts', debt.toMap());
+      }
+      for (final entry in preview.weeklyCourses.entries) {
+        await txn.insert('weekly_courses', {
+          'weekday': entry.key,
+          'courses_text': entry.value,
+        });
+      }
     });
   }
 
-  /// 清空所有帳目、備忘與喝水紀錄，並重新載入預設分類
+  /// 清空所有帳目、待辦、撲滿、代墊與喝水紀錄，並重新載入預設分類
   Future<void> resetAllData() async {
     final db = await _appDatabase.database;
     await db.transaction((txn) async {
@@ -190,6 +260,9 @@ class BackupRepository {
       await txn.delete('events');
       await txn.delete('categories');
       await txn.delete('water_logs');
+      await txn.delete('savings_goals');
+      await txn.delete('debts');
+      await txn.delete('weekly_courses');
       await AppDatabase.seedDefaultCategories(txn);
     });
   }
