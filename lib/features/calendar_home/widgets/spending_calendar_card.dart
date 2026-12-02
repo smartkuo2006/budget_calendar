@@ -51,10 +51,10 @@ class SpendingCalendarCard extends ConsumerWidget {
                     child: Center(
                       child: Text(
                         '${focusedMonth.year} 年 ${focusedMonth.month} 月',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
+                          color: context.textPrimaryColor,
                         ),
                       ),
                     ),
@@ -237,10 +237,10 @@ class _DayCell extends StatelessWidget {
               : Colors.transparent);
 
     final dayTextColor = isOutside
-        ? AppColors.textHint.withValues(alpha: 0.45)
+        ? context.textHintColor.withValues(alpha: 0.45)
         : isSelected
         ? Colors.white
-        : AppColors.textPrimary;
+        : context.textPrimaryColor;
 
     return Container(
       margin: const EdgeInsets.all(2),

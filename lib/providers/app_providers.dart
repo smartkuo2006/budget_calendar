@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/character_birthdays.dart';
@@ -188,10 +189,10 @@ final selectedDateWaterCupsProvider = FutureProvider<int>((ref) async {
       .getCupsByDate(Formatters.toDateKey(date));
 });
 
-/// 每日喝水建議目標杯數（預設 8 杯，可於設定調整）
+/// 每日喝水建議目標杯數（預設改為一天 4 杯，可於設定調整）
 class WaterDailyGoalNotifier extends AsyncNotifier<int> {
-  static const String _prefsKey = 'water_daily_goal';
-  static const int defaultGoal = 8;
+  static const String _prefsKey = 'water_daily_goal_v2';
+  static const int defaultGoal = 4;
 
   @override
   Future<int> build() async {
@@ -210,6 +211,67 @@ class WaterDailyGoalNotifier extends AsyncNotifier<int> {
 final waterDailyGoalProvider =
     AsyncNotifierProvider<WaterDailyGoalNotifier, int>(
       WaterDailyGoalNotifier.new,
+    );
+
+/// 外觀主題模式（支援淺色模式 ／ 深色模式 ／ 跟隨系統）
+class AppThemeModeNotifier extends AsyncNotifier<ThemeMode> {
+  static const String _prefsKey = 'app_theme_mode';
+
+  @override
+  Future<ThemeMode> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefsKey);
+    return switch (raw) {
+      'dark' => ThemeMode.dark,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.light,
+    };
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = switch (mode) {
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+      ThemeMode.light => 'light',
+    };
+    await prefs.setString(_prefsKey, value);
+    state = AsyncData(mode);
+  }
+
+  Future<void> toggleLightDark(Brightness currentBrightness) async {
+    final next = currentBrightness == Brightness.dark
+        ? ThemeMode.light
+        : ThemeMode.dark;
+    await setThemeMode(next);
+  }
+}
+
+final appThemeModeProvider =
+    AsyncNotifierProvider<AppThemeModeNotifier, ThemeMode>(
+      AppThemeModeNotifier.new,
+    );
+
+/// 查詢今天以前（如昨天）尚未打勾完成的待辦事項清單
+final overdueEventsProvider = FutureProvider<List<EventModel>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final todayKey = Formatters.toDateKey(DateTime.now());
+  return ref
+      .watch(eventRepositoryProvider)
+      .getOverdueUncompletedEvents(todayKey);
+});
+
+/// 本次開啟是否暫時關閉「未完成待辦順延提示」
+class DismissedOverdueBannerNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void dismiss() => state = true;
+}
+
+final dismissedOverdueBannerProvider =
+    NotifierProvider<DismissedOverdueBannerNotifier, bool>(
+      DismissedOverdueBannerNotifier.new,
     );
 
 /// 所選日期當天過生日的角色清單

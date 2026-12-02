@@ -10,7 +10,7 @@ import '../../providers/app_providers.dart';
 import '../../repositories/backup_repository.dart';
 import 'category_manager_screen.dart';
 
-/// 頁籤 3：設定（整合常用詞與分類管理、生活費／喝水偏好額度、JSON 本地備份匯出與離線驗證還原）
+/// 頁籤 3：設定（v1.1：新增深淺色主題模式切換、常用詞與分類管理、生活費／4杯喝水目標、JSON 本地備份還原）
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -90,7 +90,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         context: context,
         builder: (dialogCtx) {
           return AlertDialog(
-            backgroundColor: Colors.white,
             title: const Text(
               '確認還原本地備份？',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
@@ -99,11 +98,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   '檔案格式與外鍵完整性驗證通過！即將覆蓋目前本機資料並還原以下內容：',
                   style: TextStyle(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    color: dialogCtx.textSecondaryColor,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -158,7 +157,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
         title: const Text(
           '確定要清空所有資料？',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
@@ -201,7 +199,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
         title: Text(
           title,
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
@@ -214,7 +211,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           decoration: InputDecoration(
             labelText: label,
             filled: true,
-            fillColor: AppColors.background,
+            fillColor: ctx.subtleBg,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
@@ -242,8 +239,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = ref.watch(appThemeModeProvider).value ?? ThemeMode.light;
     final quickTopUp = ref.watch(quickTopUpAmountProvider).value ?? 6000;
-    final waterGoal = ref.watch(waterDailyGoalProvider).value ?? 8;
+    final waterGoal = ref.watch(waterDailyGoalProvider).value ?? 4;
     final categoriesAsync = ref.watch(allCategoriesProvider);
     final categoryCount = categoriesAsync.value?.length ?? 0;
     final phraseCount =
@@ -258,7 +256,68 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          // 1. 常用詞與分類管理
+          // 1. 外觀主題設定（淺色 ／ 深色 ／ 跟隨系統）
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        context.isDark
+                            ? Icons.dark_mode_rounded
+                            : Icons.light_mode_rounded,
+                        size: 20,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '畫面外觀模式',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: context.textPrimaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<ThemeMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: ThemeMode.light,
+                          icon: Icon(Icons.light_mode_outlined, size: 17),
+                          label: Text('淺色'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.dark,
+                          icon: Icon(Icons.dark_mode_outlined, size: 17),
+                          label: Text('深色'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.system,
+                          icon: Icon(Icons.brightness_auto_rounded, size: 17),
+                          label: Text('跟隨系統'),
+                        ),
+                      ],
+                      selected: {themeMode},
+                      onSelectionChanged: (s) {
+                        ref
+                            .read(appThemeModeProvider.notifier)
+                            .setThemeMode(s.first);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // 2. 常用詞與分類管理
           Card(
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
@@ -266,7 +325,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 vertical: 6,
               ),
               leading: CircleAvatar(
-                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                backgroundColor: AppColors.primary.withValues(alpha: 0.14),
                 child: const Icon(
                   Icons.bookmarks_rounded,
                   color: AppColors.primary,
@@ -291,7 +350,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          // 2. 日常預設額度設定
+          // 3. 日常預設額度設定
           Card(
             child: Column(
               children: [
@@ -344,7 +403,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                   subtitle: const Text(
-                    '首頁水滴進度列與統計報表達標判斷依據',
+                    '首頁水滴進度列與統計報表達標判斷依據（預設 4 杯）',
                     style: TextStyle(fontSize: 12),
                   ),
                   trailing: Text(
@@ -368,37 +427,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          // 3. JSON 本地備份與還原卡片
+          // 4. JSON 本地備份與還原卡片
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.save_alt_rounded,
                         color: AppColors.primary,
                         size: 20,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Text(
                         'JSON 本地備份與還原（純離線）',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
+                          color: context.textPrimaryColor,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     '完整保存個人與公費帳目、自訂常用詞、待辦清單與每日喝水紀錄。換手機或重裝前匯出一份 .json 即可隨時還原。',
                     style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.textSecondaryColor,
                       height: 1.4,
                     ),
                   ),
@@ -436,7 +495,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          // 4. 資料清空重置
+          // 5. 資料清空重置
           Card(
             child: ListTile(
               leading: CircleAvatar(

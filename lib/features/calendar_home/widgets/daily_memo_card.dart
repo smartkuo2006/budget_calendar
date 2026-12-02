@@ -99,12 +99,12 @@ class _DailyMemoCardState extends ConsumerState<DailyMemoCard> {
                     Expanded(
                       child: Row(
                         children: [
-                          const Text(
+                          Text(
                             '今日待辦事項',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                              color: context.textPrimaryColor,
                             ),
                           ),
                           if (events.isNotEmpty) ...[
@@ -115,15 +115,15 @@ class _DailyMemoCardState extends ConsumerState<DailyMemoCard> {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.background,
+                                color: context.subtleBg,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
                                 '${completedItems.length}/${events.length} 完成',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.textSecondary,
+                                  color: context.textSecondaryColor,
                                 ),
                               ),
                             ),
@@ -164,12 +164,15 @@ class _DailyMemoCardState extends ConsumerState<DailyMemoCard> {
                     controller: _quickInputCtrl,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => _submitQuickTask(dateKey),
-                    style: const TextStyle(fontSize: 13.5),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: context.textPrimaryColor,
+                    ),
                     decoration: InputDecoration(
                       hintText: '直接打上今天要做什麼事…（按 Enter 新增）',
-                      hintStyle: const TextStyle(
+                      hintStyle: TextStyle(
                         fontSize: 12.5,
-                        color: AppColors.textHint,
+                        color: context.textHintColor,
                       ),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
@@ -177,7 +180,7 @@ class _DailyMemoCardState extends ConsumerState<DailyMemoCard> {
                         vertical: 11,
                       ),
                       filled: true,
-                      fillColor: AppColors.background,
+                      fillColor: context.subtleBg,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -222,8 +225,8 @@ class _DailyMemoCardState extends ConsumerState<DailyMemoCard> {
                         margin: const EdgeInsets.only(bottom: 6),
                         decoration: BoxDecoration(
                           color: done
-                              ? AppColors.background.withValues(alpha: 0.55)
-                              : AppColors.background,
+                              ? context.subtleBg.withValues(alpha: 0.6)
+                              : context.subtleBg,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
@@ -252,12 +255,12 @@ class _DailyMemoCardState extends ConsumerState<DailyMemoCard> {
                                           ? FontWeight.w500
                                           : FontWeight.w700,
                                       color: done
-                                          ? AppColors.textHint
-                                          : AppColors.textPrimary,
+                                          ? context.textHintColor
+                                          : context.textPrimaryColor,
                                       decoration: done
                                           ? TextDecoration.lineThrough
                                           : null,
-                                      decorationColor: AppColors.textHint,
+                                      decorationColor: context.textHintColor,
                                       decorationThickness: 2,
                                     ),
                                   ),
@@ -321,9 +324,11 @@ class _DailyMemoCardState extends ConsumerState<DailyMemoCard> {
         .where((e) => e.transaction.type == TransactionType.expense)
         .fold<int>(0, (sum, e) => sum + e.transaction.amount);
 
+    final isEventToday = event.date == Formatters.toDateKey(DateTime.now());
+
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.cardBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -422,20 +427,31 @@ class _DailyMemoCardState extends ConsumerState<DailyMemoCard> {
                     ),
                   ),
                 const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () {
-                      Navigator.of(sheetCtx).pop();
-                      showTransactionEntrySheet(
-                        context,
-                        preselectedEventId: event.id,
-                      );
-                    },
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('為這件事記一筆花費'),
+                if (isEventToday)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        Navigator.of(sheetCtx).pop();
+                        showTransactionEntrySheet(
+                          context,
+                          preselectedEventId: event.id,
+                        );
+                      },
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('為這件事記一筆花費'),
+                    ),
+                  )
+                else
+                  Center(
+                    child: Text(
+                      '僅限今天當天的待辦可新增記帳明細',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.textHintColor,
+                      ),
+                    ),
                   ),
-                ),
               ],
             ),
           ),

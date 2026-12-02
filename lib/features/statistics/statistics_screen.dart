@@ -27,7 +27,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final reportMonth = ref.watch(reportMonthProvider);
     final txAsync = ref.watch(reportTransactionsProvider);
     final waterMapAsync = ref.watch(reportMonthWaterMapProvider);
-    final waterGoal = ref.watch(waterDailyGoalProvider).value ?? 8;
+    final waterGoal = ref.watch(waterDailyGoalProvider).value ?? 4;
 
     return Scaffold(
       appBar: AppBar(
@@ -103,10 +103,10 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                       child: Center(
                         child: Text(
                           '${reportMonth.year} 年 ${reportMonth.month} 月',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimary,
+                            color: context.textPrimaryColor,
                           ),
                         ),
                       ),
@@ -252,7 +252,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                     value: Formatters.currency(netBalance),
                     color: netBalance < 0
                         ? AppColors.expense
-                        : AppColors.textPrimary,
+                        : context.textPrimaryColor,
                   ),
                 ),
               ],
@@ -290,10 +290,10 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                     children: [
                       Text(
                         '${scope.label}分類花費佔比',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
+                          color: context.textPrimaryColor,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -436,7 +436,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                                       child: LinearProgressIndicator(
                                         value: ratio,
                                         minHeight: 6,
-                                        backgroundColor: AppColors.background,
+                                        backgroundColor: context.subtleBg,
                                         color: group.category.color,
                                       ),
                                     ),
@@ -455,7 +455,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.background,
+                                  color: context.subtleBg,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Column(
@@ -580,18 +580,18 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                       children: [
                         Text(
                           '${reportMonth.month} 月喝水紀錄統計',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimary,
+                            color: context.textPrimaryColor,
                           ),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           '累計共喝 $totalWaterCups 杯 ｜ 達標（≥$waterGoal杯）共 $goalReachedDays 天',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: AppColors.textSecondary,
+                            color: context.textSecondaryColor,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

@@ -9,7 +9,7 @@ Future<void> showBirthdayOverviewSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: context.cardBg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -49,21 +49,21 @@ class _BirthdayOverviewContent extends ConsumerWidget {
                 children: [
                   const Icon(Icons.cake_rounded, color: Color(0xFFEC407A)),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Our Notes 角色生日一覽',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
+                        color: context.textPrimaryColor,
                       ),
                     ),
                   ),
                   Text(
                     '共 ${CharacterBirthdays.all.length} 位',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.textSecondaryColor,
                     ),
                   ),
                 ],
@@ -98,10 +98,10 @@ class _BirthdayOverviewContent extends ConsumerWidget {
                         upcoming.daysUntil == 0
                             ? '今天是 ${upcoming.character.name}（${upcoming.character.band}）的生日！'
                             : '下一位壽星：${upcoming.character.monthDayLabel} ${upcoming.character.name}（還有 ${upcoming.daysUntil} 天）',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                          color: context.textPrimaryColor,
                         ),
                       ),
                     ),

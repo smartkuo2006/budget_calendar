@@ -69,3 +69,20 @@ class AppColors {
     return '#${r.toUpperCase()}${g.toUpperCase()}${b.toUpperCase()}';
   }
 }
+
+/// 深淺色主題動態配色輔助 Extension
+extension AppThemeContext on BuildContext {
+  bool get isDark => Theme.of(this).brightness == Brightness.dark;
+
+  Color get cardBg => isDark ? const Color(0xFF1E293B) : Colors.white;
+  Color get subtleBg =>
+      isDark ? const Color(0xFF0F172A) : const Color(0xFFF5F7FA);
+  Color get borderColor =>
+      isDark ? const Color(0xFF334155) : const Color(0xFFE8ECF2);
+  Color get textPrimaryColor =>
+      isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B);
+  Color get textSecondaryColor =>
+      isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+  Color get textHintColor =>
+      isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8);
+}

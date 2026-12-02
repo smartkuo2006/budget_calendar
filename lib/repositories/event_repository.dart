@@ -64,4 +64,37 @@ class EventRepository {
     final db = await _appDatabase.database;
     return db.delete('events', where: 'id = ?', whereArgs: [eventId]);
   }
+
+  /// 查詢今天以前（如昨天）尚未打勾完成的待辦事項，供「一鍵順延到今天」使用
+  Future<List<EventModel>> getOverdueUncompletedEvents(
+    String todayDateKey,
+  ) async {
+    final db = await _appDatabase.database;
+    final rows = await db.query(
+      'events',
+      where: 'date < ? AND is_completed = 0',
+      whereArgs: [todayDateKey],
+      orderBy: 'date DESC, id ASC',
+    );
+    return rows.map(EventModel.fromMap).toList(growable: false);
+  }
+
+  /// 將多筆未完成待辦事項一鍵順延移動至指定日期（如今天）
+  Future<void> rolloverEventsToDate(
+    List<int> eventIds,
+    String targetDateKey,
+  ) async {
+    if (eventIds.isEmpty) return;
+    final db = await _appDatabase.database;
+    await db.transaction((txn) async {
+      for (final id in eventIds) {
+        await txn.update(
+          'events',
+          {'date': targetDateKey},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
+    });
+  }
 }

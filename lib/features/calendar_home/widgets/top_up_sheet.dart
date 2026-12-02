@@ -15,7 +15,7 @@ Future<void> showTopUpSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: context.cardBg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -67,7 +67,8 @@ class _TopUpSheetContentState extends ConsumerState<_TopUpSheetContent> {
     setState(() => _saving = true);
 
     try {
-      final selectedDate = ref.read(selectedDateProvider);
+      final today = DateTime.now();
+      final todayKey = Formatters.toDateKey(today);
       final defaultLabel = _scope == ExpenseScope.public ? '公費入帳' : '個人加錢';
       final tx = TransactionModel(
         amount: amount,
@@ -75,11 +76,13 @@ class _TopUpSheetContentState extends ConsumerState<_TopUpSheetContent> {
         scope: _scope,
         categoryId: categoryId,
         itemNote: note.trim().isEmpty ? defaultLabel : note.trim(),
-        date: Formatters.toDateKey(selectedDate),
-        createdAt: DateTime.now().toIso8601String(),
+        date: todayKey,
+        createdAt: today.toIso8601String(),
       );
 
       await ref.read(transactionRepositoryProvider).insertTransaction(tx);
+      ref.read(focusedMonthProvider.notifier).setMonth(today);
+      ref.read(selectedDateProvider.notifier).selectDate(today);
       ref.read(dataRevisionProvider.notifier).notifyChanged();
 
       if (mounted) {
@@ -103,7 +106,7 @@ class _TopUpSheetContentState extends ConsumerState<_TopUpSheetContent> {
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(allCategoriesProvider);
     final quickAmountAsync = ref.watch(quickTopUpAmountProvider);
-    final selectedDate = ref.watch(selectedDateProvider);
+    final todayKey = Formatters.toDateKey(DateTime.now());
     final quickAmount = quickAmountAsync.value ?? 6000;
     final isPublic = _scope == ExpenseScope.public;
 
@@ -144,17 +147,17 @@ class _TopUpSheetContentState extends ConsumerState<_TopUpSheetContent> {
                 children: [
                   Text(
                     isPublic ? '公費帳戶加錢' : '個人錢包加錢',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
+                      color: context.textPrimaryColor,
                     ),
                   ),
                   Text(
-                    '入帳日：${Formatters.toDateKey(selectedDate)}',
-                    style: const TextStyle(
+                    '入帳日：今天（$todayKey）',
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.textSecondaryColor,
                     ),
                   ),
                 ],

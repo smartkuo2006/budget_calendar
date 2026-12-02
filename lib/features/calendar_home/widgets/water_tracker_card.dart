@@ -23,7 +23,7 @@ class WaterTrackerCard extends ConsumerWidget {
     final goalAsync = ref.watch(waterDailyGoalProvider);
 
     final cups = cupsAsync.value ?? 0;
-    final goal = goalAsync.value ?? 8;
+    final goal = goalAsync.value ?? 4;
     final reachedGoal = cups >= goal;
 
     return Card(
@@ -53,12 +53,12 @@ class WaterTrackerCard extends ConsumerWidget {
                     children: [
                       Row(
                         children: [
-                          const Text(
+                          Text(
                             '當日喝水紀錄',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                              color: context.textPrimaryColor,
                             ),
                           ),
                           if (reachedGoal) ...[
@@ -69,7 +69,7 @@ class WaterTrackerCard extends ConsumerWidget {
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.income.withValues(alpha: 0.14),
+                                color: AppColors.income.withValues(alpha: 0.16),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: const Text(
@@ -86,9 +86,9 @@ class WaterTrackerCard extends ConsumerWidget {
                       ),
                       Text(
                         '已喝 $cups / $goal 杯',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: AppColors.textSecondary,
+                          color: context.textSecondaryColor,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

@@ -66,7 +66,7 @@ void main() {
 
       expect(find.textContaining('琴平凪 生日快樂'), findsOneWidget);
       expect(find.text('當日喝水紀錄'), findsOneWidget);
-      expect(find.text('已喝 0 / 8 杯'), findsOneWidget);
+      expect(find.text('已喝 0 / 4 杯'), findsOneWidget);
 
       // 切換底部頁籤驗證「統計報表」與「設定與備份」
       await tester.tap(find.text('統計報表'));

@@ -98,10 +98,10 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
                                 Expanded(
                                   child: Text(
                                     cat.name,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15.5,
                                       fontWeight: FontWeight.w800,
-                                      color: AppColors.textPrimary,
+                                      color: context.textPrimaryColor,
                                     ),
                                   ),
                                 ),
@@ -142,7 +142,7 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
                                       phrase,
                                       style: const TextStyle(fontSize: 12),
                                     ),
-                                    backgroundColor: AppColors.background,
+                                    backgroundColor: context.subtleBg,
                                     side: BorderSide.none,
                                     onDeleted: () async {
                                       await ref
@@ -167,10 +167,8 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  backgroundColor: Colors.white,
-                                  side: const BorderSide(
-                                    color: AppColors.cardBorder,
-                                  ),
+                                  backgroundColor: context.cardBg,
+                                  side: BorderSide(color: context.borderColor),
                                   onPressed: () =>
                                       _showAddQuickPhraseDialog(cat),
                                 ),
@@ -198,7 +196,6 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
       context: context,
       builder: (dialogCtx) {
         return AlertDialog(
-          backgroundColor: Colors.white,
           title: Text(
             '新增「${category.name}」常用詞',
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
@@ -209,7 +206,7 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
             decoration: InputDecoration(
               hintText: '例如：搭校車、買宵夜、印報告',
               filled: true,
-              fillColor: AppColors.background,
+              fillColor: dialogCtx.subtleBg,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
@@ -266,7 +263,6 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return AlertDialog(
-              backgroundColor: Colors.white,
               title: Text(
                 existing == null ? '新增${_filterType.label}分類' : '編輯分類',
                 style: const TextStyle(
@@ -285,7 +281,7 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
                       decoration: InputDecoration(
                         labelText: '分類名稱',
                         filled: true,
-                        fillColor: AppColors.background,
+                        fillColor: ctx.subtleBg,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none,
@@ -353,7 +349,7 @@ class _CategoryManagerScreenState extends ConsumerState<CategoryManagerScreen> {
                             decoration: BoxDecoration(
                               color: chosen
                                   ? activeColor.withValues(alpha: 0.16)
-                                  : AppColors.background,
+                                  : ctx.subtleBg,
                               borderRadius: BorderRadius.circular(10),
                               border: chosen
                                   ? Border.all(color: activeColor, width: 1.5)

@@ -1,5 +1,6 @@
 import 'package:budget_calendar/core/constants/character_birthdays.dart';
 import 'package:budget_calendar/core/database/app_database.dart';
+import 'package:budget_calendar/core/utils/quick_math_evaluator.dart';
 import 'package:budget_calendar/models/category_model.dart';
 import 'package:budget_calendar/models/event_model.dart';
 import 'package:budget_calendar/models/transaction_model.dart';
@@ -256,6 +257,141 @@ void main() {
       final upcoming = CharacterBirthdays.nextUpcoming(DateTime(2026, 12, 20));
       expect(upcoming.character.name, equals('若葉睦'));
       expect(upcoming.daysUntil, equals(25));
+    });
+
+    test(
+      'evaluates +/- quick math, searches keywords, and rolls over overdue tasks',
+      () async {
+        // 1. 驗證數字鍵盤 + / - 順手算
+        expect(QuickMathEvaluator.evaluate('39+25'), equals(64));
+        expect(QuickMathEvaluator.evaluate('150-30+15'), equals(135));
+        expect(QuickMathEvaluator.evaluate('39+'), equals(39));
+
+        // 2. 驗證關鍵字搜尋帳目
+        final categories = await categoryRepo.getAllCategories();
+        final transportCat = categories.firstWhere((c) => c.name == '交通');
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 25,
+            type: TransactionType.expense,
+            categoryId: transportCat.id!,
+            itemNote: '搭捷運去學校',
+            date: '2026-12-01',
+            createdAt: '2026-12-01T08:00:00',
+          ),
+        );
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 25,
+            type: TransactionType.expense,
+            categoryId: transportCat.id!,
+            itemNote: '搭捷運回家',
+            date: '2026-12-02',
+            createdAt: '2026-12-02T18:00:00',
+          ),
+        );
+        final searchHits = await txRepo.searchTransactions('捷運');
+        expect(searchHits.length, equals(2));
+
+        // 3. 驗證昨天未完成待辦一鍵順延至今天
+        final overdueId = await eventRepo.insertEvent(
+          const EventModel(
+            date: '2026-12-01',
+            title: '繳交社團企劃書',
+            isCompleted: false,
+            createdAt: '2026-12-01T10:00:00',
+          ),
+        );
+        final doneId = await eventRepo.insertEvent(
+          const EventModel(
+            date: '2026-12-01',
+            title: '已完成事項不順延',
+            isCompleted: true,
+            createdAt: '2026-12-01T11:00:00',
+          ),
+        );
+        expect(doneId, greaterThan(0));
+
+        final overdueList = await eventRepo.getOverdueUncompletedEvents(
+          '2026-12-02',
+        );
+        expect(overdueList.length, equals(1));
+        expect(overdueList.single.id, equals(overdueId));
+
+        await eventRepo.rolloverEventsToDate([overdueId], '2026-12-02');
+        expect(
+          await eventRepo.getOverdueUncompletedEvents('2026-12-02'),
+          isEmpty,
+        );
+        final todayTasks = await eventRepo.getEventsByDate('2026-12-02');
+        expect(todayTasks.single.title, equals('繳交社團企劃書'));
+      },
+    );
+
+    test('evaluates +/- quick math, searches keywords, and rolls over overdue tasks', () async {
+      // 1. 驗證數字鍵盤 + / - 順手算
+      expect(QuickMathEvaluator.evaluate('39+25'), equals(64));
+      expect(QuickMathEvaluator.evaluate('150-30+15'), equals(135));
+      expect(QuickMathEvaluator.evaluate('39+'), equals(39));
+
+      // 2. 驗證關鍵字搜尋帳目
+      final categories = await categoryRepo.getAllCategories();
+      final transportCat = categories.firstWhere((c) => c.name == '交通');
+      await txRepo.insertTransaction(
+        TransactionModel(
+          amount: 25,
+          type: TransactionType.expense,
+          categoryId: transportCat.id!,
+          itemNote: '搭捷運去學校',
+          date: '2026-12-01',
+          createdAt: '2026-12-01T08:00:00',
+        ),
+      );
+      await txRepo.insertTransaction(
+        TransactionModel(
+          amount: 25,
+          type: TransactionType.expense,
+          categoryId: transportCat.id!,
+          itemNote: '搭捷運回家',
+          date: '2026-12-02',
+          createdAt: '2026-12-02T18:00:00',
+        ),
+      );
+      final searchHits = await txRepo.searchTransactions('捷運');
+      expect(searchHits.length, equals(2));
+
+      // 3. 驗證昨天未完成待辦一鍵順延至今天
+      final overdueId = await eventRepo.insertEvent(
+        const EventModel(
+          date: '2026-12-01',
+          title: '繳交社團企劃書',
+          isCompleted: false,
+          createdAt: '2026-12-01T10:00:00',
+        ),
+      );
+      final doneId = await eventRepo.insertEvent(
+        const EventModel(
+          date: '2026-12-01',
+          title: '已完成事項不順延',
+          isCompleted: true,
+          createdAt: '2026-12-01T11:00:00',
+        ),
+      );
+      expect(doneId, greaterThan(0));
+
+      final overdueList = await eventRepo.getOverdueUncompletedEvents(
+        '2026-12-02',
+      );
+      expect(overdueList.length, equals(1));
+      expect(overdueList.single.id, equals(overdueId));
+
+      await eventRepo.rolloverEventsToDate([overdueId], '2026-12-02');
+      expect(
+        await eventRepo.getOverdueUncompletedEvents('2026-12-02'),
+        isEmpty,
+      );
+      final todayTasks = await eventRepo.getEventsByDate('2026-12-02');
+      expect(todayTasks.single.title, equals('繳交社團企劃書'));
     });
   });
 }

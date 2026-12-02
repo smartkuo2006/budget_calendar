@@ -215,6 +215,31 @@ class TransactionRepository {
     );
   }
 
+  /// 依關鍵字搜尋歷史帳目（比對消費說明、分類名稱或關聯待辦標題）
+  Future<List<TransactionWithDetails>> searchTransactions(
+    String keyword, {
+    ExpenseScope? scope,
+  }) async {
+    final trimmed = keyword.trim();
+    if (trimmed.isEmpty) return const [];
+
+    final pattern = '%$trimmed%';
+    final conditions = <String>[
+      "(t.item_note LIKE ? OR c.name LIKE ? OR COALESCE(e.title, '') LIKE ?)",
+    ];
+    final args = <Object?>[pattern, pattern, pattern];
+
+    if (scope != null) {
+      conditions.add('t.scope = ?');
+      args.add(scope.dbValue);
+    }
+
+    return _queryWithDetails(
+      whereClause: 'WHERE ${conditions.join(' AND ')}',
+      whereArgs: args,
+    );
+  }
+
   /// 查詢指定月份或全部期間的帳目明細（可依 `personal` / `public` 篩選，供統計報表使用）
   Future<List<TransactionWithDetails>> getTransactionsForReport({
     String? yearMonth,

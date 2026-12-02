@@ -13,10 +13,14 @@ class BudgetCalendarApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(appThemeModeProvider).value ?? ThemeMode.light;
+
     return MaterialApp(
       title: '記帳行事曆',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
       locale: const Locale('zh', 'TW'),
       supportedLocales: const [Locale('zh', 'TW'), Locale('en', 'US')],
       localizationsDelegates: const [
@@ -26,9 +30,10 @@ class BudgetCalendarApp extends ConsumerWidget {
       ],
       builder: (context, child) {
         if (!kIsWeb || child == null) return child ?? const SizedBox.shrink();
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         // 在電腦瀏覽器預覽時，自動以手機尺寸寬度置中呈現，還原真實手機手感
         return ColoredBox(
-          color: const Color(0xFFE2E8F0),
+          color: isDark ? const Color(0xFF020617) : const Color(0xFFE2E8F0),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 430),

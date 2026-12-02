@@ -43,13 +43,13 @@ class WalletSummaryCard extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           '個人錢包剩餘',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textSecondary,
+                            color: context.textSecondaryColor,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -68,16 +68,16 @@ class WalletSummaryCard extends ConsumerWidget {
                         fontWeight: FontWeight.w800,
                         color: personalBal < 0
                             ? AppColors.expense
-                            : AppColors.textPrimary,
+                            : context.textPrimaryColor,
                       ),
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '${focusedMonth.month}月花費 ${Formatters.currency(monthTotals?.personalExpense ?? 0)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: AppColors.textHint,
+                      color: context.textHintColor,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -132,13 +132,13 @@ class WalletSummaryCard extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           '公費目前剩餘',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textSecondary,
+                            color: context.textSecondaryColor,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -157,16 +157,18 @@ class WalletSummaryCard extends ConsumerWidget {
                         fontWeight: FontWeight.w800,
                         color: publicBal < 0
                             ? AppColors.expense
-                            : AppColors.publicBadge,
+                            : (context.isDark
+                                  ? const Color(0xFFA78BFA)
+                                  : AppColors.publicBadge),
                       ),
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '${focusedMonth.month}月公費 ${Formatters.currency(monthTotals?.publicExpense ?? 0)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: AppColors.textHint,
+                      color: context.textHintColor,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
