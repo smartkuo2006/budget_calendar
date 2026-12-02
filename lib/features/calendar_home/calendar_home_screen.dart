@@ -40,6 +40,7 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
     final dayBirthdays = ref.watch(selectedDateBirthdaysProvider);
     final weeklyCourses = ref.watch(weeklyCoursesProvider).value ?? const {};
     final lockedPiggy = ref.watch(totalPiggyLockedProvider).value ?? 0;
+    final hidePersonal = ref.watch(hidePersonalAmountsProvider).value ?? false;
     final debts = ref.watch(debtsProvider).value ?? const <DebtRecordModel>[];
     final pendingOwedToMe = debts
         .where((d) => !d.isSettled && d.direction == DebtDirection.owedToMe)
@@ -122,7 +123,9 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
                     icon: Icons.savings_rounded,
                     iconColor: const Color(0xFFEC407A),
                     label: lockedPiggy > 0
-                        ? '夢想撲滿 ${Formatters.currency(lockedPiggy)}'
+                        ? (hidePersonal
+                              ? '夢想撲滿 \$ ••••'
+                              : '夢想撲滿 ${Formatters.currency(lockedPiggy)}')
                         : '夢想存錢撲滿',
                     onTap: () => showSavingsGoalsSheet(context),
                   ),

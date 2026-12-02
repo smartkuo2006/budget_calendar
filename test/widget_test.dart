@@ -56,6 +56,14 @@ void main() {
       expect(find.text('個人加錢'), findsOneWidget);
       expect(find.text('公費加錢'), findsOneWidget);
 
+      // 測試點擊個人錢包旁「👁️ 小眼睛」防偷看隱藏功能（個人變 ••••，公費維持顯示）
+      await tester.tap(find.byIcon(Icons.visibility_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('\$ ••••'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.visibility_off_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('\$ ••••'), findsNothing);
+
       // 向下捲動檢視壽星卡片與喝水紀錄卡片（觸發底部卡片非同步查詢後透過 runAsync 等待真實 Isolate 回傳）
       await tester.drag(find.byType(ListView).first, const Offset(0, -320));
       await tester.pump();

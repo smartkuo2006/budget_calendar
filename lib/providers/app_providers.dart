@@ -450,3 +450,27 @@ final earliestActivityDateProvider = FutureProvider<String?>((ref) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(transactionRepositoryProvider).getEarliestActivityDate();
 });
+
+/// 👁️ 個人金額防偷看隱藏開關（開啟時將個人錢包、個人花費與撲滿金額隱藏為 `••••`，公費維持顯示方便對帳）
+class HidePersonalAmountsNotifier extends AsyncNotifier<bool> {
+  static const String _prefsKey = 'hide_personal_amounts';
+
+  @override
+  Future<bool> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_prefsKey) ?? false;
+  }
+
+  Future<void> toggle() async {
+    final current = state.value ?? false;
+    final next = !current;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefsKey, next);
+    state = AsyncData(next);
+  }
+}
+
+final hidePersonalAmountsProvider =
+    AsyncNotifierProvider<HidePersonalAmountsNotifier, bool>(
+      HidePersonalAmountsNotifier.new,
+    );

@@ -17,6 +17,7 @@ class SpendingCalendarCard extends ConsumerWidget {
     final selectedDate = ref.watch(selectedDateProvider);
     final summariesAsync = ref.watch(monthDailySummariesProvider);
     final earliestDate = ref.watch(earliestActivityDateProvider).value;
+    final hidePersonal = ref.watch(hidePersonalAmountsProvider).value ?? false;
     final summaries =
         summariesAsync.value ?? const <String, DailyCalendarSummary>{};
 
@@ -152,6 +153,7 @@ class SpendingCalendarCard extends ConsumerWidget {
                   summary: summaries[Formatters.toDateKey(day)],
                   earliestDate: earliestDate,
                   todayMidnight: todayMidnight,
+                  hidePersonal: hidePersonal,
                   isSelected: false,
                   isToday: false,
                   isOutside: false,
@@ -161,6 +163,7 @@ class SpendingCalendarCard extends ConsumerWidget {
                   summary: summaries[Formatters.toDateKey(day)],
                   earliestDate: earliestDate,
                   todayMidnight: todayMidnight,
+                  hidePersonal: hidePersonal,
                   isSelected: false,
                   isToday: true,
                   isOutside: false,
@@ -170,6 +173,7 @@ class SpendingCalendarCard extends ConsumerWidget {
                   summary: summaries[Formatters.toDateKey(day)],
                   earliestDate: earliestDate,
                   todayMidnight: todayMidnight,
+                  hidePersonal: hidePersonal,
                   isSelected: true,
                   isToday: isSameDay(day, now),
                   isOutside: false,
@@ -179,6 +183,7 @@ class SpendingCalendarCard extends ConsumerWidget {
                   summary: null,
                   earliestDate: null,
                   todayMidnight: todayMidnight,
+                  hidePersonal: hidePersonal,
                   isSelected: false,
                   isToday: false,
                   isOutside: true,
@@ -198,6 +203,7 @@ class _DayCell extends StatelessWidget {
     required this.summary,
     required this.earliestDate,
     required this.todayMidnight,
+    required this.hidePersonal,
     required this.isSelected,
     required this.isToday,
     required this.isOutside,
@@ -207,6 +213,7 @@ class _DayCell extends StatelessWidget {
   final DailyCalendarSummary? summary;
   final String? earliestDate;
   final DateTime todayMidnight;
+  final bool hidePersonal;
   final bool isSelected;
   final bool isToday;
   final bool isOutside;
@@ -235,10 +242,14 @@ class _DayCell extends StatelessWidget {
     Color middleColor = AppColors.textSecondary;
 
     if (personalExpense > 0) {
-      middleLabel = '-${Formatters.compactNumber(personalExpense)}';
+      middleLabel = hidePersonal
+          ? '•••'
+          : '-${Formatters.compactNumber(personalExpense)}';
       middleColor = isSelected ? Colors.white : AppColors.expense;
     } else if (personalIncome > 0) {
-      middleLabel = '+${Formatters.compactNumber(personalIncome)}';
+      middleLabel = hidePersonal
+          ? '•••'
+          : '+${Formatters.compactNumber(personalIncome)}';
       middleColor = isSelected ? const Color(0xFFA7F3D0) : AppColors.income;
     } else if (hasBirthday) {
       middleLabel = birthdays.first.name;

@@ -464,66 +464,69 @@ void main() {
       },
     );
 
-    test('supports v2.0 piggy banks, debts, weekly courses, and JSON backup', () async {
-      final extraRepo = ExtraFeaturesRepository(appDb);
-      final categories = await categoryRepo.getAllCategories();
-      final allowanceCat = categories.firstWhere((c) => c.name == '生活費');
+    test(
+      'supports v2.0 piggy banks, debts, weekly courses, and JSON backup',
+      () async {
+        final extraRepo = ExtraFeaturesRepository(appDb);
+        final categories = await categoryRepo.getAllCategories();
+        final allowanceCat = categories.firstWhere((c) => c.name == '生活費');
 
-      // 存入個人錢包 6000
-      await txRepo.insertTransaction(
-        TransactionModel(
-          amount: 6000,
-          type: TransactionType.income,
-          scope: ExpenseScope.personal,
-          categoryId: allowanceCat.id!,
-          itemNote: '上學生活費',
-          receiptPath: 'data:image/jpeg;base64,AA==',
-          date: '2026-12-03',
-          createdAt: '2026-12-03T08:00:00',
-        ),
-      );
-      expect(await txRepo.getPersonalWalletBalance(), equals(6000));
+        // 存入個人錢包 6000
+        await txRepo.insertTransaction(
+          TransactionModel(
+            amount: 6000,
+            type: TransactionType.income,
+            scope: ExpenseScope.personal,
+            categoryId: allowanceCat.id!,
+            itemNote: '上學生活費',
+            receiptPath: 'data:image/jpeg;base64,AA==',
+            date: '2026-12-03',
+            createdAt: '2026-12-03T08:00:00',
+          ),
+        );
+        expect(await txRepo.getPersonalWalletBalance(), equals(6000));
 
-      // 建立夢想撲滿並投入 1500 -> 日常可用個人錢包自動變為 4500！
-      final goalId = await extraRepo.insertSavingsGoal(
-        const SavingsGoalModel(
-          title: '買演唱會門票',
-          targetAmount: 2500,
-          createdAt: '2026-12-03T09:00:00',
-        ),
-      );
-      await extraRepo.adjustSavingsGoalAmount(goalId, 1500);
-      expect(await extraRepo.getTotalLockedInPiggyBanks(), equals(1500));
-      expect(await txRepo.getPersonalWalletBalance(), equals(4500));
+        // 建立夢想撲滿並投入 1500 -> 日常可用個人錢包自動變為 4500！
+        final goalId = await extraRepo.insertSavingsGoal(
+          const SavingsGoalModel(
+            title: '買演唱會門票',
+            targetAmount: 2500,
+            createdAt: '2026-12-03T09:00:00',
+          ),
+        );
+        await extraRepo.adjustSavingsGoalAmount(goalId, 1500);
+        expect(await extraRepo.getTotalLockedInPiggyBanks(), equals(1500));
+        expect(await txRepo.getPersonalWalletBalance(), equals(4500));
 
-      // 新增幫朋友代墊紀錄與每週固定課表
-      final debtId = await extraRepo.insertDebt(
-        const DebtRecordModel(
-          personName: '阿明',
-          itemNote: '代買飲料',
-          amount: 60,
-          direction: DebtDirection.owedToMe,
-          date: '2026-12-03',
-          createdAt: '2026-12-03T12:00:00',
-        ),
-      );
-      await extraRepo.setDebtSettled(debtId, true);
-      await extraRepo.setWeekdayCourses(1, '早八微積分、下午程式設計');
+        // 新增幫朋友代墊紀錄與每週固定課表
+        final debtId = await extraRepo.insertDebt(
+          const DebtRecordModel(
+            personName: '阿明',
+            itemNote: '代買飲料',
+            amount: 60,
+            direction: DebtDirection.owedToMe,
+            date: '2026-12-03',
+            createdAt: '2026-12-03T12:00:00',
+          ),
+        );
+        await extraRepo.setDebtSettled(debtId, true);
+        await extraRepo.setWeekdayCourses(1, '早八微積分、下午程式設計');
 
-      // 驗證 JSON 完整備份與還原
-      final jsonStr = await backupRepo.exportToJsonString();
-      await backupRepo.resetAllData();
-      expect(await extraRepo.getTotalLockedInPiggyBanks(), equals(0));
+        // 驗證 JSON 完整備份與還原
+        final jsonStr = await backupRepo.exportToJsonString();
+        await backupRepo.resetAllData();
+        expect(await extraRepo.getTotalLockedInPiggyBanks(), equals(0));
 
-      final preview = backupRepo.validateAndParseJson(jsonStr);
-      expect(preview.savingsGoals.length, equals(1));
-      expect(preview.debts.length, equals(1));
-      expect(preview.weeklyCourses[1], equals('早八微積分、下午程式設計'));
+        final preview = backupRepo.validateAndParseJson(jsonStr);
+        expect(preview.savingsGoals.length, equals(1));
+        expect(preview.debts.length, equals(1));
+        expect(preview.weeklyCourses[1], equals('早八微積分、下午程式設計'));
 
-      await backupRepo.restoreFromPreview(preview);
-      expect(await txRepo.getPersonalWalletBalance(), equals(4500));
-      final txDay = await txRepo.getTransactionsByDate('2026-12-03');
-      expect(txDay.single.transaction.hasReceipt, isTrue);
-    });
+        await backupRepo.restoreFromPreview(preview);
+        expect(await txRepo.getPersonalWalletBalance(), equals(4500));
+        final txDay = await txRepo.getTransactionsByDate('2026-12-03');
+        expect(txDay.single.transaction.hasReceipt, isTrue);
+      },
+    );
   });
 }

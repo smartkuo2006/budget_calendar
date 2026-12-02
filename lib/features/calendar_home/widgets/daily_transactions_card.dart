@@ -167,6 +167,7 @@ class DailyTransactionsCard extends ConsumerWidget {
     final today = DateTime(now.year, now.month, now.day);
     final isFutureDate = selectedDate.isAfter(today);
     final txListAsync = ref.watch(selectedDateTransactionsProvider);
+    final hidePersonal = ref.watch(hidePersonalAmountsProvider).value ?? false;
 
     return Card(
       child: Padding(
@@ -222,7 +223,9 @@ class DailyTransactionsCard extends ConsumerWidget {
                         .fold<int>(0, (s, e) => s + e.transaction.amount);
                     if (personalSum == 0) return const SizedBox.shrink();
                     return Text(
-                      '個人小計 -${Formatters.currency(personalSum)}',
+                      hidePersonal
+                          ? '個人小計 -\$ •••'
+                          : '個人小計 -${Formatters.currency(personalSum)}',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -275,6 +278,7 @@ class DailyTransactionsCard extends ConsumerWidget {
                     return _SwipeableTransactionTile(
                       key: ValueKey('tx_${item.transaction.id}'),
                       item: item,
+                      hidePersonal: hidePersonal,
                       onTap: () => showTransactionEntrySheet(
                         context,
                         existing: item.transaction,
@@ -308,6 +312,7 @@ class _SwipeableTransactionTile extends StatefulWidget {
   const _SwipeableTransactionTile({
     super.key,
     required this.item,
+    required this.hidePersonal,
     required this.onTap,
     required this.onLongPress,
     required this.onClone,
@@ -315,6 +320,7 @@ class _SwipeableTransactionTile extends StatefulWidget {
   });
 
   final TransactionWithDetails item;
+  final bool hidePersonal;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback onClone;
@@ -576,7 +582,9 @@ class _SwipeableTransactionTileState extends State<_SwipeableTransactionTile> {
                         ),
                       const SizedBox(width: 8),
                       Text(
-                        '$amountPrefix${Formatters.currency(tx.amount)}',
+                        (!isPublic && widget.hidePersonal)
+                            ? '\$ •••'
+                            : '$amountPrefix${Formatters.currency(tx.amount)}',
                         style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w800,

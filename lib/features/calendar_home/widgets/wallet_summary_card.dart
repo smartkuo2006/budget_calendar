@@ -21,10 +21,11 @@ class WalletSummaryCard extends ConsumerWidget {
     final personalBal = personalBalAsync.value ?? 0;
     final publicBal = publicBalAsync.value ?? 0;
     final monthTotals = monthTotalsAsync.value;
+    final hidePersonal = ref.watch(hidePersonalAmountsProvider).value ?? false;
 
     return Row(
       children: [
-        // 左側：個人錢包卡片
+        // 左側：個人錢包卡片（附 👁️ 防偷看一鍵隱藏小眼睛按鈕）
         Expanded(
           child: Card(
             child: Padding(
@@ -55,6 +56,24 @@ class WalletSummaryCard extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          ref
+                              .read(hidePersonalAmountsProvider.notifier)
+                              .toggle();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            hidePersonal
+                                ? Icons.visibility_off_rounded
+                                : Icons.visibility_outlined,
+                            size: 17,
+                            color: context.textSecondaryColor,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -62,11 +81,13 @@ class WalletSummaryCard extends ConsumerWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      Formatters.currency(personalBal),
+                      hidePersonal
+                          ? '\$ ••••'
+                          : Formatters.currency(personalBal),
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
-                        color: personalBal < 0
+                        color: (!hidePersonal && personalBal < 0)
                             ? AppColors.expense
                             : context.textPrimaryColor,
                       ),
@@ -74,7 +95,9 @@ class WalletSummaryCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${focusedMonth.month}月花費 ${Formatters.currency(monthTotals?.personalExpense ?? 0)}',
+                    hidePersonal
+                        ? '${focusedMonth.month}月花費 \$ ••••'
+                        : '${focusedMonth.month}月花費 ${Formatters.currency(monthTotals?.personalExpense ?? 0)}',
                     style: TextStyle(
                       fontSize: 11,
                       color: context.textHintColor,
