@@ -120,6 +120,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Text('• 代墊欠款：${preview.debts.length} 筆'),
                 if (preview.weeklyCourses.isNotEmpty)
                   Text('• 固定課表：${preview.weeklyCourses.length} 天'),
+                if (preview.foreignTransactions.isNotEmpty)
+                  Text('• 外幣帳目：${preview.foreignTransactions.length} 筆'),
+                if (preview.dailyFortunes.isNotEmpty)
+                  Text('• 運勢紀錄：${preview.dailyFortunes.length} 天'),
               ],
             ),
             actions: [

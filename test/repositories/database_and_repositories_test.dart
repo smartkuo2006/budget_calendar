@@ -4,11 +4,13 @@ import 'package:budget_calendar/core/utils/quick_math_evaluator.dart';
 import 'package:budget_calendar/models/category_model.dart';
 import 'package:budget_calendar/models/event_model.dart';
 import 'package:budget_calendar/models/extra_feature_models.dart';
+import 'package:budget_calendar/models/foreign_and_fortune_models.dart';
 import 'package:budget_calendar/models/transaction_model.dart';
 import 'package:budget_calendar/repositories/backup_repository.dart';
 import 'package:budget_calendar/repositories/category_repository.dart';
 import 'package:budget_calendar/repositories/event_repository.dart';
 import 'package:budget_calendar/repositories/extra_features_repository.dart';
+import 'package:budget_calendar/repositories/foreign_and_fortune_repository.dart';
 import 'package:budget_calendar/repositories/transaction_repository.dart';
 import 'package:budget_calendar/repositories/water_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -526,6 +528,91 @@ void main() {
         expect(await txRepo.getPersonalWalletBalance(), equals(4500));
         final txDay = await txRepo.getTransactionsByDate('2026-12-03');
         expect(txDay.single.transaction.hasReceipt, isTrue);
+      },
+    );
+
+    test(
+      'isolates foreign ledger from TWD balances, limits fortune to 1 draw/day, and round-trips v5 backup',
+      () async {
+        final foreignRepo = ForeignLedgerRepository(appDb);
+        final fortuneRepo = FortuneRepository(appDb);
+
+        // 1. 外幣入金 +10,000 JPY 與外幣支出 -2,500 JPY，台幣錢包維持 0 完全不受影響
+        await foreignRepo.insertTransaction(
+          const ForeignTransactionModel(
+            amount: 10000,
+            type: TransactionType.income,
+            currencyCode: 'JPY',
+            exchangeRate: 0.215,
+            twdEquivalent: 2150,
+            itemNote: '銀行換匯日幣',
+            categoryTag: '換匯',
+            date: '2026-12-03',
+            createdAt: '2026-12-03T08:00:00',
+          ),
+        );
+        await foreignRepo.insertTransaction(
+          const ForeignTransactionModel(
+            amount: 2500,
+            type: TransactionType.expense,
+            currencyCode: 'JPY',
+            exchangeRate: 0.215,
+            twdEquivalent: 538,
+            itemNote: '買推角壓克力立牌',
+            categoryTag: '買周邊',
+            date: '2026-12-03',
+            createdAt: '2026-12-03T14:00:00',
+          ),
+        );
+
+        expect(await foreignRepo.getForeignWalletBalance('JPY'), equals(7500));
+        expect(
+          await foreignRepo.getMonthExpenseTotal('2026-12', 'JPY'),
+          equals(2500),
+        );
+        expect(
+          await foreignRepo.getMonthTwdExpenseTotal('2026-12', 'JPY'),
+          equals(538),
+        );
+        expect(await txRepo.getPersonalWalletBalance(), equals(0));
+        expect(await txRepo.getPublicWalletBalance(), equals(0));
+
+        final monthMap = await foreignRepo.getDailySummariesForMonth(
+          '2026-12',
+          'JPY',
+        );
+        expect(monthMap['2026-12-03']?.income, equals(10000));
+        expect(monthMap['2026-12-03']?.expense, equals(2500));
+
+        // 2. 每日御神籤同一天重複抽取必回傳同一支籤
+        final firstDraw = await fortuneRepo.drawAndSaveFortune('2026-12-03');
+        final secondDraw = await fortuneRepo.drawAndSaveFortune('2026-12-03');
+        expect(firstDraw.rank, isNotEmpty);
+        expect(firstDraw.wealthStars, inInclusiveRange(1, 5));
+        expect(secondDraw.rank, equals(firstDraw.rank));
+        expect(secondDraw.luckyCharacter, equals(firstDraw.luckyCharacter));
+        expect(secondDraw.wealthAdvice, equals(firstDraw.wealthAdvice));
+        expect(secondDraw.drawnAt, equals(firstDraw.drawnAt));
+
+        // 3. v5 JSON 備份還原完整保留外幣帳目與每日運勢
+        final exportedJson = await backupRepo.exportToJsonString();
+        await backupRepo.resetAllData();
+        expect(await foreignRepo.getForeignWalletBalance('JPY'), equals(0));
+        expect(await fortuneRepo.getFortuneByDate('2026-12-03'), isNull);
+
+        final preview = backupRepo.validateAndParseJson(exportedJson);
+        expect(preview.foreignTransactions.length, equals(2));
+        expect(preview.dailyFortunes.length, equals(1));
+
+        await backupRepo.restoreFromPreview(preview);
+        expect(await foreignRepo.getForeignWalletBalance('JPY'), equals(7500));
+        final restoredFortune = await fortuneRepo.getFortuneByDate(
+          '2026-12-03',
+        );
+        expect(
+          restoredFortune?.luckyCharacter,
+          equals(firstDraw.luckyCharacter),
+        );
       },
     );
   });

@@ -8,11 +8,13 @@ import '../core/utils/formatters.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
 import '../models/extra_feature_models.dart';
+import '../models/foreign_and_fortune_models.dart';
 import '../models/transaction_model.dart';
 import '../repositories/backup_repository.dart';
 import '../repositories/category_repository.dart';
 import '../repositories/event_repository.dart';
 import '../repositories/extra_features_repository.dart';
+import '../repositories/foreign_and_fortune_repository.dart';
 import '../repositories/transaction_repository.dart';
 import '../repositories/water_repository.dart';
 
@@ -47,6 +49,16 @@ final extraFeaturesRepositoryProvider = Provider<ExtraFeaturesRepository>((
   ref,
 ) {
   return ExtraFeaturesRepository(ref.watch(appDatabaseProvider));
+});
+
+final foreignLedgerRepositoryProvider = Provider<ForeignLedgerRepository>((
+  ref,
+) {
+  return ForeignLedgerRepository(ref.watch(appDatabaseProvider));
+});
+
+final fortuneRepositoryProvider = Provider<FortuneRepository>((ref) {
+  return FortuneRepository(ref.watch(appDatabaseProvider));
 });
 
 /// 資料變動版本計數器：每當新增/修改/刪除帳目、備忘或分類時遞增，觸發相關畫面自動刷新
@@ -474,3 +486,141 @@ final hidePersonalAmountsProvider =
     AsyncNotifierProvider<HidePersonalAmountsNotifier, bool>(
       HidePersonalAmountsNotifier.new,
     );
+
+/// 一鍵切換「台幣模式」與「獨立外幣模式」
+class IsForeignModeNotifier extends AsyncNotifier<bool> {
+  static const String _prefsKey = 'is_foreign_mode';
+
+  @override
+  Future<bool> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_prefsKey) ?? false;
+  }
+
+  Future<void> setForeignMode(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefsKey, value);
+    state = AsyncData(value);
+  }
+
+  Future<void> toggle() async {
+    final current = state.value ?? false;
+    await setForeignMode(!current);
+  }
+}
+
+final isForeignModeProvider =
+    AsyncNotifierProvider<IsForeignModeNotifier, bool>(
+      IsForeignModeNotifier.new,
+    );
+
+/// 離線外幣幣別與匯率設定（預設日幣 JPY 0.215）
+class ForeignCurrencyConfigNotifier
+    extends AsyncNotifier<ForeignCurrencyConfig> {
+  static const String _codeKey = 'foreign_currency_code';
+  static String _rateKey(String code) => 'foreign_rate_${code.toUpperCase()}';
+
+  @override
+  Future<ForeignCurrencyConfig> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    final code = prefs.getString(_codeKey) ?? 'JPY';
+    final customRate = prefs.getDouble(_rateKey(code));
+    return ForeignCurrencyConfig.byCode(code, customRate: customRate);
+  }
+
+  Future<void> setCurrencyAndRate(String code, double rate) async {
+    final normalized = code.trim().toUpperCase();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_codeKey, normalized);
+    if (rate > 0) {
+      await prefs.setDouble(_rateKey(normalized), rate);
+    }
+    state = AsyncData(
+      ForeignCurrencyConfig.byCode(
+        normalized,
+        customRate: rate > 0 ? rate : null,
+      ),
+    );
+  }
+
+  Future<void> selectPreset(String code) async {
+    final normalized = code.trim().toUpperCase();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_codeKey, normalized);
+    final savedRate = prefs.getDouble(_rateKey(normalized));
+    state = AsyncData(
+      ForeignCurrencyConfig.byCode(normalized, customRate: savedRate),
+    );
+  }
+}
+
+final foreignCurrencyConfigProvider =
+    AsyncNotifierProvider<ForeignCurrencyConfigNotifier, ForeignCurrencyConfig>(
+      ForeignCurrencyConfigNotifier.new,
+    );
+
+/// 外幣模式：目前所選幣別的外幣錢包餘額
+final foreignWalletBalanceProvider = FutureProvider<int>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final config =
+      ref.watch(foreignCurrencyConfigProvider).value ??
+      ForeignCurrencyConfig.defaultJpy;
+  return ref
+      .watch(foreignLedgerRepositoryProvider)
+      .getForeignWalletBalance(config.code);
+});
+
+/// 外幣模式：目前聚焦月份的外幣總花費與當時折算台幣總額
+final foreignMonthExpenseProvider =
+    FutureProvider<({int foreignTotal, int twdTotal})>((ref) async {
+      ref.watch(dataRevisionProvider);
+      final monthKey = Formatters.toMonthKey(ref.watch(focusedMonthProvider));
+      final config =
+          ref.watch(foreignCurrencyConfigProvider).value ??
+          ForeignCurrencyConfig.defaultJpy;
+      final repo = ref.watch(foreignLedgerRepositoryProvider);
+      final foreignTotal = await repo.getMonthExpenseTotal(
+        monthKey,
+        config.code,
+      );
+      final twdTotal = await repo.getMonthTwdExpenseTotal(
+        monthKey,
+        config.code,
+      );
+      return (foreignTotal: foreignTotal, twdTotal: twdTotal);
+    });
+
+/// 外幣模式：月曆單日花費／入金摘要
+final foreignMonthDailySummariesProvider =
+    FutureProvider<Map<String, ForeignDailySummary>>((ref) async {
+      ref.watch(dataRevisionProvider);
+      final monthKey = Formatters.toMonthKey(ref.watch(focusedMonthProvider));
+      final config =
+          ref.watch(foreignCurrencyConfigProvider).value ??
+          ForeignCurrencyConfig.defaultJpy;
+      return ref
+          .watch(foreignLedgerRepositoryProvider)
+          .getDailySummariesForMonth(monthKey, config.code);
+    });
+
+/// 外幣模式：所選日期的外幣帳目明細
+final selectedDateForeignTransactionsProvider =
+    FutureProvider<List<ForeignTransactionModel>>((ref) async {
+      ref.watch(dataRevisionProvider);
+      final dateKey = Formatters.toDateKey(ref.watch(selectedDateProvider));
+      final config =
+          ref.watch(foreignCurrencyConfigProvider).value ??
+          ForeignCurrencyConfig.defaultJpy;
+      return ref
+          .watch(foreignLedgerRepositoryProvider)
+          .getTransactionsByDate(dateKey, currencyCode: config.code);
+    });
+
+/// 每日運勢御神籤：所選日期已抽出的運勢結果（未抽則為 null）
+final selectedDateFortuneProvider = FutureProvider<DailyFortuneModel?>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  final dateKey = Formatters.toDateKey(ref.watch(selectedDateProvider));
+  return ref.watch(fortuneRepositoryProvider).getFortuneByDate(dateKey);
+});

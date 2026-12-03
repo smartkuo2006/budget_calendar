@@ -6,13 +6,18 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/character_birthdays.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/extra_feature_models.dart';
+import '../../models/foreign_and_fortune_models.dart';
 import '../../providers/app_providers.dart';
 import 'widgets/birthday_confetti_overlay.dart';
 import 'widgets/birthday_overview_sheet.dart';
 import 'widgets/carrier_barcode_sheet.dart';
+import 'widgets/daily_fortune_card.dart';
 import 'widgets/daily_memo_card.dart';
 import 'widgets/daily_transactions_card.dart';
 import 'widgets/debts_tracker_sheet.dart';
+import 'widgets/foreign_transaction_sheet.dart';
+import 'widgets/foreign_transactions_card.dart';
+import 'widgets/foreign_wallet_card.dart';
 import 'widgets/overdue_rollover_banner.dart';
 import 'widgets/savings_goals_sheet.dart';
 import 'widgets/spending_calendar_card.dart';
@@ -41,6 +46,10 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
     final weeklyCourses = ref.watch(weeklyCoursesProvider).value ?? const {};
     final lockedPiggy = ref.watch(totalPiggyLockedProvider).value ?? 0;
     final hidePersonal = ref.watch(hidePersonalAmountsProvider).value ?? false;
+    final isForeignMode = ref.watch(isForeignModeProvider).value ?? false;
+    final foreignConfig =
+        ref.watch(foreignCurrencyConfigProvider).value ??
+        ForeignCurrencyConfig.defaultJpy;
     final debts = ref.watch(debtsProvider).value ?? const <DebtRecordModel>[];
     final pendingOwedToMe = debts
         .where((d) => !d.isSettled && d.direction == DebtDirection.owedToMe)
@@ -109,42 +118,58 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 92),
           children: [
-            // 1. 頂部個人錢包 ＆ 公費帳戶雙餘額卡片
-            WalletSummaryCard(
-              onTapAddMoney: (scope) =>
-                  showTopUpSheet(context, initialScope: scope),
-            ),
-            const SizedBox(height: 8),
-            // 1b. 夢想存錢撲滿 ＆ 朋友代墊待收 雙快捷工具列
-            Row(
-              children: [
-                Expanded(
-                  child: _MiniFeatureButton(
-                    icon: Icons.savings_rounded,
-                    iconColor: const Color(0xFFEC407A),
-                    label: lockedPiggy > 0
-                        ? (hidePersonal
-                              ? '夢想撲滿 \$ ••••'
-                              : '夢想撲滿 ${Formatters.currency(lockedPiggy)}')
-                        : '夢想存錢撲滿',
-                    onTap: () => showSavingsGoalsSheet(context),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _MiniFeatureButton(
-                    icon: Icons.handshake_rounded,
-                    iconColor: Theme.of(context).colorScheme.primary,
-                    label: pendingOwedToMe > 0
-                        ? '待收代墊 ${Formatters.currency(pendingOwedToMe)}'
-                        : '代墊／誰欠我錢',
-                    onTap: () => showDebtsTrackerSheet(context),
-                  ),
-                ),
-              ],
+            // 0. 一鍵切換「台幣帳本 ⇄ 外幣帳本」切換列
+            _CurrencyModeToggleBar(
+              isForeignMode: isForeignMode,
+              foreignCode: foreignConfig.code,
+              onSelectMode: (foreign) {
+                ref
+                    .read(isForeignModeProvider.notifier)
+                    .setForeignMode(foreign);
+              },
             ),
             const SizedBox(height: 10),
-            // 2. 直看每日花費、零消費星星與角色生日的互動月曆
+            if (isForeignMode) ...[
+              const ForeignWalletCard(),
+              const SizedBox(height: 10),
+            ] else ...[
+              // 1. 頂部個人錢包 ＆ 公費帳戶雙餘額卡片
+              WalletSummaryCard(
+                onTapAddMoney: (scope) =>
+                    showTopUpSheet(context, initialScope: scope),
+              ),
+              const SizedBox(height: 8),
+              // 1b. 夢想存錢撲滿 ＆ 朋友代墊待收 雙快捷工具列
+              Row(
+                children: [
+                  Expanded(
+                    child: _MiniFeatureButton(
+                      icon: Icons.savings_rounded,
+                      iconColor: const Color(0xFFEC407A),
+                      label: lockedPiggy > 0
+                          ? (hidePersonal
+                                ? '夢想撲滿 \$ ••••'
+                                : '夢想撲滿 ${Formatters.currency(lockedPiggy)}')
+                          : '夢想存錢撲滿',
+                      onTap: () => showSavingsGoalsSheet(context),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MiniFeatureButton(
+                      icon: Icons.handshake_rounded,
+                      iconColor: Theme.of(context).colorScheme.primary,
+                      label: pendingOwedToMe > 0
+                          ? '待收代墊 ${Formatters.currency(pendingOwedToMe)}'
+                          : '代墊／誰欠我錢',
+                      onTap: () => showDebtsTrackerSheet(context),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            // 2. 直看每日花費（自動依台幣/外幣模式切換）、零消費星星與角色生日的互動月曆
             const SpendingCalendarCard(),
             const SizedBox(height: 14),
             // 3. 所選日期標題列
@@ -233,14 +258,22 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
               ),
               const SizedBox(height: 10),
             ],
-            // 6. 當日喝水紀錄卡片（預設目標一天 4 杯）
-            const WaterTrackerCard(),
+            // 5. 每日御神籤・今日運勢卡片（每天限抽一次）
+            const DailyFortuneCard(),
             const SizedBox(height: 10),
+            if (!isForeignMode) ...[
+              // 6. 當日喝水紀錄卡片（預設目標一天 4 杯）
+              const WaterTrackerCard(),
+              const SizedBox(height: 10),
+            ],
             // 7. 今日待辦事項打勾卡片
             const DailyMemoCard(),
             const SizedBox(height: 10),
-            // 8. 當日收支明細卡片（支援左滑／長按複製與刪除＋查看收據照片）
-            const DailyTransactionsCard(),
+            // 8. 當日收支明細卡片（依模式顯示外幣明細或台幣明細）
+            if (isForeignMode)
+              const ForeignTransactionsCard()
+            else
+              const DailyTransactionsCard(),
           ],
         ),
         floatingActionButton: FloatingActionButton.extended(
@@ -250,12 +283,122 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
               ref.read(focusedMonthProvider.notifier).setMonth(today);
               ref.read(selectedDateProvider.notifier).selectDate(today);
             }
-            showTransactionEntrySheet(context);
+            if (isForeignMode) {
+              showForeignTransactionSheet(context);
+            } else {
+              showTransactionEntrySheet(context);
+            }
           },
-          icon: Icon(isToday ? Icons.edit_note_rounded : Icons.today_rounded),
+          icon: Icon(
+            isToday
+                ? (isForeignMode
+                      ? Icons.currency_exchange_rounded
+                      : Icons.edit_note_rounded)
+                : Icons.today_rounded,
+          ),
           label: Text(
-            isToday ? '記一筆' : '回今天記帳',
+            isForeignMode
+                ? (isToday ? '記外幣帳 (${foreignConfig.symbol})' : '回今天記外幣')
+                : (isToday ? '記一筆' : '回今天記帳'),
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CurrencyModeToggleBar extends StatelessWidget {
+  const _CurrencyModeToggleBar({
+    required this.isForeignMode,
+    required this.foreignCode,
+    required this.onSelectMode,
+  });
+
+  final bool isForeignMode;
+  final String foreignCode;
+  final ValueChanged<bool> onSelectMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final accentColor = Theme.of(context).colorScheme.primary;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: context.cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _ModePill(
+              selected: !isForeignMode,
+              accentColor: accentColor,
+              icon: Icons.payments_rounded,
+              label: '台幣帳本',
+              onTap: () => onSelectMode(false),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _ModePill(
+              selected: isForeignMode,
+              accentColor: accentColor,
+              icon: Icons.flight_takeoff_rounded,
+              label: '外幣 ($foreignCode)',
+              onTap: () => onSelectMode(true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModePill extends StatelessWidget {
+  const _ModePill({
+    required this.selected,
+    required this.accentColor,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final Color accentColor;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? accentColor : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? Colors.white : context.textSecondaryColor,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? Colors.white : context.textSecondaryColor,
+                ),
+              ),
+            ],
           ),
         ),
       ),

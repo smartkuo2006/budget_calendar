@@ -10,7 +10,7 @@ class AppDatabase {
     : _databaseFactory = databaseFactory,
       _customDbPath = customDbPath;
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static const String dbFileName = 'budget_calendar.db';
 
   final DatabaseFactory? _databaseFactory;
@@ -71,9 +71,47 @@ class AppDatabase {
             );
             await _createV4ExtraTables(db);
           }
+          if (oldVersion < 5) {
+            await _createV5ForeignAndFortuneTables(db);
+          }
         },
       ),
     );
+  }
+
+  static Future<void> _createV5ForeignAndFortuneTables(
+    DatabaseExecutor db,
+  ) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS foreign_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        amount INTEGER NOT NULL CHECK(amount > 0),
+        type TEXT NOT NULL CHECK(type IN ('expense', 'income')),
+        currency_code TEXT NOT NULL DEFAULT 'JPY',
+        exchange_rate REAL NOT NULL DEFAULT 0.215,
+        twd_equivalent INTEGER NOT NULL DEFAULT 0,
+        item_note TEXT NOT NULL DEFAULT '',
+        category_tag TEXT NOT NULL DEFAULT '購物',
+        date TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_foreign_tx_date ON foreign_transactions(date)',
+    );
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS daily_fortunes (
+        date TEXT PRIMARY KEY,
+        rank TEXT NOT NULL,
+        wealth_stars INTEGER NOT NULL,
+        wealth_advice TEXT NOT NULL,
+        general_advice TEXT NOT NULL,
+        lucky_character TEXT NOT NULL,
+        lucky_color_hex TEXT NOT NULL,
+        lucky_item TEXT NOT NULL,
+        drawn_at TEXT NOT NULL
+      )
+    ''');
   }
 
   static Future<void> _createV4ExtraTables(DatabaseExecutor db) async {
@@ -178,6 +216,7 @@ class AppDatabase {
     );
     await _createWaterLogsTable(db);
     await _createV4ExtraTables(db);
+    await _createV5ForeignAndFortuneTables(db);
   }
 
   /// 寫入貼合學生日常的預設彩色分類與常用詞快捷鍵

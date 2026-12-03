@@ -4,6 +4,7 @@ import 'package:table_calendar/table_calendar.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/character_birthdays.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../models/foreign_and_fortune_models.dart';
 import '../../../models/transaction_model.dart';
 import '../../../providers/app_providers.dart';
 
@@ -18,6 +19,13 @@ class SpendingCalendarCard extends ConsumerWidget {
     final summariesAsync = ref.watch(monthDailySummariesProvider);
     final earliestDate = ref.watch(earliestActivityDateProvider).value;
     final hidePersonal = ref.watch(hidePersonalAmountsProvider).value ?? false;
+    final isForeignMode = ref.watch(isForeignModeProvider).value ?? false;
+    final foreignConfig =
+        ref.watch(foreignCurrencyConfigProvider).value ??
+        ForeignCurrencyConfig.defaultJpy;
+    final foreignSummaries =
+        ref.watch(foreignMonthDailySummariesProvider).value ??
+        const <String, ForeignDailySummary>{};
     final summaries =
         summariesAsync.value ?? const <String, DailyCalendarSummary>{};
 
@@ -148,39 +156,60 @@ class SpendingCalendarCard extends ConsumerWidget {
                 ),
               ),
               calendarBuilders: CalendarBuilders(
-                defaultBuilder: (context, day, focusedDay) => _DayCell(
-                  day: day,
-                  summary: summaries[Formatters.toDateKey(day)],
-                  earliestDate: earliestDate,
-                  todayMidnight: todayMidnight,
-                  hidePersonal: hidePersonal,
-                  isSelected: false,
-                  isToday: false,
-                  isOutside: false,
-                ),
-                todayBuilder: (context, day, focusedDay) => _DayCell(
-                  day: day,
-                  summary: summaries[Formatters.toDateKey(day)],
-                  earliestDate: earliestDate,
-                  todayMidnight: todayMidnight,
-                  hidePersonal: hidePersonal,
-                  isSelected: false,
-                  isToday: true,
-                  isOutside: false,
-                ),
-                selectedBuilder: (context, day, focusedDay) => _DayCell(
-                  day: day,
-                  summary: summaries[Formatters.toDateKey(day)],
-                  earliestDate: earliestDate,
-                  todayMidnight: todayMidnight,
-                  hidePersonal: hidePersonal,
-                  isSelected: true,
-                  isToday: isSameDay(day, now),
-                  isOutside: false,
-                ),
+                defaultBuilder: (context, day, focusedDay) {
+                  final key = Formatters.toDateKey(day);
+                  return _DayCell(
+                    day: day,
+                    summary: summaries[key],
+                    foreignSummary: foreignSummaries[key],
+                    isForeignMode: isForeignMode,
+                    foreignSymbol: foreignConfig.symbol,
+                    earliestDate: earliestDate,
+                    todayMidnight: todayMidnight,
+                    hidePersonal: hidePersonal,
+                    isSelected: false,
+                    isToday: false,
+                    isOutside: false,
+                  );
+                },
+                todayBuilder: (context, day, focusedDay) {
+                  final key = Formatters.toDateKey(day);
+                  return _DayCell(
+                    day: day,
+                    summary: summaries[key],
+                    foreignSummary: foreignSummaries[key],
+                    isForeignMode: isForeignMode,
+                    foreignSymbol: foreignConfig.symbol,
+                    earliestDate: earliestDate,
+                    todayMidnight: todayMidnight,
+                    hidePersonal: hidePersonal,
+                    isSelected: false,
+                    isToday: true,
+                    isOutside: false,
+                  );
+                },
+                selectedBuilder: (context, day, focusedDay) {
+                  final key = Formatters.toDateKey(day);
+                  return _DayCell(
+                    day: day,
+                    summary: summaries[key],
+                    foreignSummary: foreignSummaries[key],
+                    isForeignMode: isForeignMode,
+                    foreignSymbol: foreignConfig.symbol,
+                    earliestDate: earliestDate,
+                    todayMidnight: todayMidnight,
+                    hidePersonal: hidePersonal,
+                    isSelected: true,
+                    isToday: isSameDay(day, now),
+                    isOutside: false,
+                  );
+                },
                 outsideBuilder: (context, day, focusedDay) => _DayCell(
                   day: day,
                   summary: null,
+                  foreignSummary: null,
+                  isForeignMode: isForeignMode,
+                  foreignSymbol: foreignConfig.symbol,
                   earliestDate: null,
                   todayMidnight: todayMidnight,
                   hidePersonal: hidePersonal,
@@ -201,6 +230,9 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
     required this.summary,
+    required this.foreignSummary,
+    required this.isForeignMode,
+    required this.foreignSymbol,
     required this.earliestDate,
     required this.todayMidnight,
     required this.hidePersonal,
@@ -211,6 +243,9 @@ class _DayCell extends StatelessWidget {
 
   final DateTime day;
   final DailyCalendarSummary? summary;
+  final ForeignDailySummary? foreignSummary;
+  final bool isForeignMode;
+  final String foreignSymbol;
   final String? earliestDate;
   final DateTime todayMidnight;
   final bool hidePersonal;
@@ -227,10 +262,13 @@ class _DayCell extends StatelessWidget {
     final hasBirthday = birthdays.isNotEmpty;
     final personalExpense = summary?.personalExpense ?? 0;
     final personalIncome = summary?.personalIncome ?? 0;
+    final foreignExpense = foreignSummary?.expense ?? 0;
+    final foreignIncome = foreignSummary?.income ?? 0;
 
     final dayMidnight = DateTime(day.year, day.month, day.day);
     final dayKey = Formatters.toDateKey(dayMidnight);
     final isNoSpendDay =
+        !isForeignMode &&
         !isOutside &&
         earliestDate != null &&
         dayMidnight.isBefore(todayMidnight) &&
@@ -241,7 +279,22 @@ class _DayCell extends StatelessWidget {
     String? middleLabel;
     Color middleColor = AppColors.textSecondary;
 
-    if (personalExpense > 0) {
+    if (isForeignMode) {
+      if (foreignExpense > 0) {
+        middleLabel = hidePersonal
+            ? '•••'
+            : '-$foreignSymbol${Formatters.compactNumber(foreignExpense)}';
+        middleColor = isSelected ? Colors.white : AppColors.expense;
+      } else if (foreignIncome > 0) {
+        middleLabel = hidePersonal
+            ? '•••'
+            : '+$foreignSymbol${Formatters.compactNumber(foreignIncome)}';
+        middleColor = isSelected ? const Color(0xFFA7F3D0) : AppColors.income;
+      } else if (hasBirthday) {
+        middleLabel = birthdays.first.name;
+        middleColor = isSelected ? Colors.white : birthdays.first.color;
+      }
+    } else if (personalExpense > 0) {
       middleLabel = hidePersonal
           ? '•••'
           : '-${Formatters.compactNumber(personalExpense)}';

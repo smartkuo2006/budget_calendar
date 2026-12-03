@@ -65,7 +65,7 @@ void main() {
       expect(find.text('\$ ••••'), findsNothing);
 
       // 向下捲動檢視壽星卡片與喝水紀錄卡片（觸發底部卡片非同步查詢後透過 runAsync 等待真實 Isolate 回傳）
-      await tester.drag(find.byType(ListView).first, const Offset(0, -320));
+      await tester.drag(find.byType(ListView).first, const Offset(0, -480));
       await tester.pump();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 120)),
@@ -93,6 +93,85 @@ void main() {
       await tester.drag(find.byType(ListView).last, const Offset(0, -350));
       await tester.pumpAndSettle();
       expect(find.text('JSON 本地備份與還原（純離線）'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'switches between TWD and independent Foreign Currency mode and draws today fortune',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final testDb = AppDatabase(
+        databaseFactory: databaseFactoryFfi,
+        customDbPath: inMemoryDatabasePath,
+      );
+      addTearDown(() => tester.runAsync(testDb.close));
+
+      final container = ProviderContainer(
+        overrides: [appDatabaseProvider.overrideWithValue(testDb)],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BudgetCalendarApp(),
+        ),
+      );
+
+      await tester.runAsync(() async {
+        await testDb.database;
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      });
+      await tester.pumpAndSettle();
+
+      // 1. 一鍵切換到外幣 (JPY) 模式
+      expect(find.text('個人錢包剩餘'), findsOneWidget);
+      await tester.tap(find.text('外幣 (JPY)'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 120)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('外幣錢包剩餘（日幣 (JPY)）'), findsOneWidget);
+      expect(find.text('外幣加錢 / 換匯'), findsOneWidget);
+
+      // 一鍵切回台幣帳本
+      await tester.tap(find.text('台幣帳本'));
+      await tester.pumpAndSettle();
+      expect(find.text('個人錢包剩餘'), findsOneWidget);
+
+      // 2. 向下捲動查看每日御神籤並抽出今日運勢（捲足距離避開右下角懸浮按鈕）
+      await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 120)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('每日御神籤・今日運勢'), findsOneWidget);
+      await tester.tap(find.text('抽今日運勢'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('搖動籤筒祈願中...'), findsOneWidget);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 20; i++) {
+        if (find.text('收下今日神籤').evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      // 等待 notifyChanged() 觸發的首頁其餘卡片非同步查詢結束，避免旋轉載入圖示卡住 pumpAndSettle
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('收下今日神籤'), findsOneWidget);
+      await tester.tap(find.text('收下今日神籤'));
+      await tester.pumpAndSettle();
+      expect(find.text('今日運勢御神籤'), findsOneWidget);
     },
   );
 }

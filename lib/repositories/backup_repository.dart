@@ -3,6 +3,7 @@ import '../core/database/app_database.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
 import '../models/extra_feature_models.dart';
+import '../models/foreign_and_fortune_models.dart';
 import '../models/transaction_model.dart';
 import '../models/water_log_model.dart';
 
@@ -17,6 +18,8 @@ class BackupPreview {
     this.savingsGoals = const [],
     this.debts = const [],
     this.weeklyCourses = const {},
+    this.foreignTransactions = const [],
+    this.dailyFortunes = const [],
   });
 
   final String exportedAt;
@@ -27,6 +30,8 @@ class BackupPreview {
   final List<SavingsGoalModel> savingsGoals;
   final List<DebtRecordModel> debts;
   final Map<int, String> weeklyCourses;
+  final List<ForeignTransactionModel> foreignTransactions;
+  final List<DailyFortuneModel> dailyFortunes;
 }
 
 class BackupFormatException implements Exception {
@@ -56,6 +61,11 @@ class BackupRepository {
       'weekly_courses',
       orderBy: 'weekday ASC',
     );
+    final foreignTransactions = await db.query(
+      'foreign_transactions',
+      orderBy: 'id ASC',
+    );
+    final dailyFortunes = await db.query('daily_fortunes', orderBy: 'date ASC');
 
     final payload = <String, Object?>{
       'app_name': 'budget_calendar',
@@ -69,6 +79,8 @@ class BackupRepository {
         'savings_goals': savingsGoals,
         'debts': debts,
         'weekly_courses': weeklyCourses,
+        'foreign_transactions': foreignTransactions,
+        'daily_fortunes': dailyFortunes,
       },
     };
 
@@ -104,6 +116,8 @@ class BackupRepository {
     final rawSavings = data['savings_goals'];
     final rawDebts = data['debts'];
     final rawCourses = data['weekly_courses'];
+    final rawForeignTransactions = data['foreign_transactions'];
+    final rawDailyFortunes = data['daily_fortunes'];
 
     if (rawCategories is! List ||
         rawEvents is! List ||
@@ -180,6 +194,32 @@ class BackupRepository {
         }
       }
 
+      final foreignTransactions = rawForeignTransactions is List
+          ? rawForeignTransactions
+                .map(
+                  (e) => ForeignTransactionModel.fromMap(
+                    Map<String, Object?>.from(e as Map),
+                  ),
+                )
+                .toList(growable: false)
+          : const <ForeignTransactionModel>[];
+
+      for (final ftx in foreignTransactions) {
+        if (ftx.amount <= 0) {
+          throw const BackupFormatException('備份檔內含有金額小於或等於 0 的異常外幣帳目。');
+        }
+      }
+
+      final dailyFortunes = rawDailyFortunes is List
+          ? rawDailyFortunes
+                .map(
+                  (e) => DailyFortuneModel.fromMap(
+                    Map<String, Object?>.from(e as Map),
+                  ),
+                )
+                .toList(growable: false)
+          : const <DailyFortuneModel>[];
+
       for (final tx in transactions) {
         if (tx.amount <= 0) {
           throw const BackupFormatException('備份檔內含有金額小於或等於 0 的異常帳目。');
@@ -205,6 +245,8 @@ class BackupRepository {
         savingsGoals: savingsGoals,
         debts: debts,
         weeklyCourses: weeklyCourses,
+        foreignTransactions: foreignTransactions,
+        dailyFortunes: dailyFortunes,
       );
     } on BackupFormatException {
       rethrow;
@@ -224,6 +266,8 @@ class BackupRepository {
       await txn.delete('savings_goals');
       await txn.delete('debts');
       await txn.delete('weekly_courses');
+      await txn.delete('foreign_transactions');
+      await txn.delete('daily_fortunes');
 
       for (final category in preview.categories) {
         await txn.insert('categories', category.toMap());
@@ -249,6 +293,12 @@ class BackupRepository {
           'courses_text': entry.value,
         });
       }
+      for (final ftx in preview.foreignTransactions) {
+        await txn.insert('foreign_transactions', ftx.toMap());
+      }
+      for (final fortune in preview.dailyFortunes) {
+        await txn.insert('daily_fortunes', fortune.toMap());
+      }
     });
   }
 
@@ -263,6 +313,8 @@ class BackupRepository {
       await txn.delete('savings_goals');
       await txn.delete('debts');
       await txn.delete('weekly_courses');
+      await txn.delete('foreign_transactions');
+      await txn.delete('daily_fortunes');
       await AppDatabase.seedDefaultCategories(txn);
     });
   }
