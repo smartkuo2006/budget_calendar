@@ -2,19 +2,23 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import 'category_model.dart';
 
-/// 離線外幣設定與預設匯率對照表
+/// 外幣設定與匯率對照表（支援每日自動 API 同步與離線快取／手動覆寫）
 class ForeignCurrencyConfig {
   const ForeignCurrencyConfig({
     required this.code,
     required this.symbol,
     required this.label,
     required this.rateToTwd,
+    this.lastSyncedDate,
+    this.rateSource,
   });
 
   final String code;
   final String symbol;
   final String label;
   final double rateToTwd;
+  final String? lastSyncedDate;
+  final String? rateSource;
 
   /// 將外幣整數金額四捨五入換算為約當台幣金額
   int toTwd(int foreignAmount) => (foreignAmount * rateToTwd).round();
@@ -54,22 +58,28 @@ class ForeignCurrencyConfig {
     ),
   ];
 
-  /// 依幣別代碼取得設定，若有自訂離線匯率則覆蓋預設值
-  static ForeignCurrencyConfig byCode(String code, {double? customRate}) {
+  /// 依幣別代碼取得設定，若有快取／自訂匯率則覆蓋預設值
+  static ForeignCurrencyConfig byCode(
+    String code, {
+    double? customRate,
+    String? lastSyncedDate,
+    String? rateSource,
+  }) {
     final normalized = code.trim().toUpperCase();
     final base = presets.firstWhere(
       (item) => item.code == normalized,
       orElse: () => defaultJpy,
     );
-    if (customRate != null && customRate > 0) {
-      return ForeignCurrencyConfig(
-        code: base.code,
-        symbol: base.symbol,
-        label: base.label,
-        rateToTwd: customRate,
-      );
-    }
-    return base;
+    return ForeignCurrencyConfig(
+      code: base.code,
+      symbol: base.symbol,
+      label: base.label,
+      rateToTwd: (customRate != null && customRate > 0)
+          ? customRate
+          : base.rateToTwd,
+      lastSyncedDate: lastSyncedDate,
+      rateSource: rateSource,
+    );
   }
 }
 

@@ -4,29 +4,30 @@ import '../../../core/constants/app_colors.dart';
 import '../../../providers/app_providers.dart';
 import 'transaction_entry_sheet.dart';
 
-/// 首頁一鍵彈出「發票載具條碼（Code-39 標準）」面板，刷完條碼可一鍵接著「順手記一筆」！
-Future<void> showCarrierBarcodeSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: context.cardBg,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+/// 開啟完全獨立的全螢幕「手機發票載具掃描專頁」
+/// 結帳出示給店員掃描時完全遮蔽背景，不會露出任何錢包餘額、月曆或消費明細！
+Future<void> showCarrierBarcodeSheet(BuildContext context) async {
+  final shouldRecordExpense = await Navigator.of(context).push<bool>(
+    MaterialPageRoute<bool>(
+      fullscreenDialog: true,
+      builder: (_) => const CarrierBarcodeScreen(),
     ),
-    builder: (ctx) => const _CarrierBarcodeContent(),
   );
+  if (shouldRecordExpense == true && context.mounted) {
+    await showTransactionEntrySheet(context);
+  }
 }
 
-class _CarrierBarcodeContent extends ConsumerStatefulWidget {
-  const _CarrierBarcodeContent();
+/// 獨立全螢幕發票載具條碼頁（純白高對比掃描模式，零資訊外洩）
+class CarrierBarcodeScreen extends ConsumerStatefulWidget {
+  const CarrierBarcodeScreen({super.key});
 
   @override
-  ConsumerState<_CarrierBarcodeContent> createState() =>
-      _CarrierBarcodeContentState();
+  ConsumerState<CarrierBarcodeScreen> createState() =>
+      _CarrierBarcodeScreenState();
 }
 
-class _CarrierBarcodeContentState
-    extends ConsumerState<_CarrierBarcodeContent> {
+class _CarrierBarcodeScreenState extends ConsumerState<CarrierBarcodeScreen> {
   bool _editing = false;
   final TextEditingController _codeCtrl = TextEditingController();
 
@@ -50,178 +51,195 @@ class _CarrierBarcodeContentState
     final savedCode = codeAsync.value ?? '';
     final showEditor = _editing || savedCode.isEmpty;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 14,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+    // 顯示條碼時強制使用純白全螢幕背景，確保掃描槍一刷即過且完全看不到其他任何資訊
+    return Scaffold(
+      backgroundColor: showEditor ? context.cardBg : Colors.white,
+      appBar: AppBar(
+        backgroundColor: showEditor ? context.cardBg : Colors.white,
+        foregroundColor: showEditor ? context.textPrimaryColor : Colors.black87,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          tooltip: '關閉載具畫面',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        title: Text(
+          showEditor ? '設定手機發票載具' : '電子發票載具',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: showEditor ? context.textPrimaryColor : Colors.black87,
+          ),
+        ),
+        actions: [
+          if (savedCode.isNotEmpty && !showEditor)
+            TextButton.icon(
+              onPressed: () {
+                _codeCtrl.text = savedCode;
+                setState(() => _editing = true);
+              },
+              style: TextButton.styleFrom(foregroundColor: Colors.black54),
+              icon: const Icon(Icons.edit_outlined, size: 17),
+              label: const Text(
+                '修改',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          const SizedBox(width: 4),
+        ],
       ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.borderColor,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+      body: SafeArea(
+        child: showEditor
+            ? _buildEditorBody(context, savedCode)
+            : _buildScannerBody(context, savedCode),
+      ),
+    );
+  }
+
+  Widget _buildEditorBody(BuildContext context, String savedCode) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '請輸入你的財政部共通性手機條碼（共 8 碼，斜線 / 開頭）：',
+            style: TextStyle(
+              fontSize: 14,
+              color: context.textSecondaryColor,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _codeCtrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              hintText: '例如：/ABC1234',
+              filled: true,
+              fillColor: context.subtleBg,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
               ),
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Icon(
-                  Icons.qr_code_scanner_rounded,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              if (savedCode.isNotEmpty) ...[
                 Expanded(
-                  child: Text(
-                    '手機發票載具條碼',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: context.textPrimaryColor,
+                  child: OutlinedButton(
+                    onPressed: () => setState(() => _editing = false),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
+                    child: const Text('取消'),
                   ),
                 ),
-                if (savedCode.isNotEmpty && !showEditor)
-                  TextButton.icon(
-                    onPressed: () {
-                      _codeCtrl.text = savedCode;
-                      setState(() => _editing = true);
-                    },
-                    icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: const Text('修改條碼'),
-                  ),
+                const SizedBox(width: 10),
               ],
-            ),
-            const SizedBox(height: 12),
-            if (showEditor) ...[
-              Text(
-                '請輸入你的財政部共通性手機條碼（共 8 碼，斜線 / 開頭）：',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: context.textSecondaryColor,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _codeCtrl,
-                autofocus: true,
-                textCapitalization: TextCapitalization.characters,
-                decoration: InputDecoration(
-                  hintText: '例如：/ABC1234',
-                  filled: true,
-                  fillColor: context.subtleBg,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+              Expanded(
+                flex: 2,
+                child: FilledButton(
+                  onPressed: () async {
+                    var raw = _codeCtrl.text.trim().toUpperCase();
+                    if (raw.isNotEmpty && !raw.startsWith('/')) {
+                      raw = '/$raw';
+                    }
+                    if (!_isValidCode39(raw) || raw.length < 2) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('條碼格式不正確，僅限 / 與英數字、+ - . 符號'),
+                        ),
+                      );
+                      return;
+                    }
+                    await ref
+                        .read(carrierBarcodeProvider.notifier)
+                        .setBarcode(raw);
+                    if (mounted) setState(() => _editing = false);
+                  },
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  if (savedCode.isNotEmpty) ...[
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => setState(() => _editing = false),
-                        child: const Text('取消'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton(
-                      onPressed: () async {
-                        var raw = _codeCtrl.text.trim().toUpperCase();
-                        if (raw.isNotEmpty && !raw.startsWith('/')) {
-                          raw = '/$raw';
-                        }
-                        if (!_isValidCode39(raw) || raw.length < 2) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('條碼格式不正確，僅限 / 與英數字、+ - . 符號'),
-                            ),
-                          );
-                          return;
-                        }
-                        await ref
-                            .read(carrierBarcodeProvider.notifier)
-                            .setBarcode(raw);
-                        if (mounted) setState(() => _editing = false);
-                      },
-                      child: const Text(
-                        '儲存載具條碼',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
+                  child: const Text(
+                    '儲存載具條碼',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
-                ],
-              ),
-            ] else ...[
-              // 條碼顯示區：固定純白高對比底色，確保超商紅外線／影像掃描槍一刷即過！
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 20,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: context.borderColor),
-                ),
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: 82,
-                      width: double.infinity,
-                      child: CustomPaint(
-                        painter: _Code39Painter(data: savedCode),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      savedCode,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 3.5,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  showTransactionEntrySheet(context);
-                },
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: const Icon(Icons.edit_note_rounded, size: 22),
-                label: const Text(
-                  '刷完了，順手記一筆！',
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
                 ),
               ),
             ],
-          ],
-        ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScannerBody(BuildContext context, String savedCode) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Spacer(),
+          // 獨立純淨條碼區：加大尺寸與留白靜區，畫面完全不顯示其他記帳資料
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 112,
+                  width: double.infinity,
+                  child: CustomPaint(painter: _Code39Painter(data: savedCode)),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  savedCode,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 4.5,
+                    color: Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            '請將條碼出示給店員掃描',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Colors.black45,
+            ),
+          ),
+          const Spacer(),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: const Icon(Icons.edit_note_rounded, size: 22),
+            label: const Text(
+              '刷完了，順手記一筆！',
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
       ),
     );
   }

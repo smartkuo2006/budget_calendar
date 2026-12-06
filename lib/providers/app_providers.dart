@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/character_birthdays.dart';
 import '../core/database/app_database.dart';
+import '../core/services/exchange_rate_service.dart';
 import '../core/utils/formatters.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
@@ -59,6 +60,10 @@ final foreignLedgerRepositoryProvider = Provider<ForeignLedgerRepository>((
 
 final fortuneRepositoryProvider = Provider<FortuneRepository>((ref) {
   return FortuneRepository(ref.watch(appDatabaseProvider));
+});
+
+final exchangeRateServiceProvider = Provider<ExchangeRateService>((ref) {
+  return ExchangeRateService();
 });
 
 /// 資料變動版本計數器：每當新增/修改/刪除帳目、備忘或分類時遞增，觸發相關畫面自動刷新
@@ -514,10 +519,12 @@ final isForeignModeProvider =
       IsForeignModeNotifier.new,
     );
 
-/// 離線外幣幣別與匯率設定（預設日幣 JPY 0.215）
+/// 外幣幣別與匯率設定（支援每日公開 API 自動同步，無網路時自動使用快取並支援手動覆寫）
 class ForeignCurrencyConfigNotifier
     extends AsyncNotifier<ForeignCurrencyConfig> {
   static const String _codeKey = 'foreign_currency_code';
+  static const String _lastSyncDateKey = 'foreign_rates_last_sync_date';
+  static const String _sourceKey = 'foreign_rates_source';
   static String _rateKey(String code) => 'foreign_rate_${code.toUpperCase()}';
 
   @override
@@ -525,7 +532,58 @@ class ForeignCurrencyConfigNotifier
     final prefs = await SharedPreferences.getInstance();
     final code = prefs.getString(_codeKey) ?? 'JPY';
     final customRate = prefs.getDouble(_rateKey(code));
-    return ForeignCurrencyConfig.byCode(code, customRate: customRate);
+    final lastSyncedDate = prefs.getString(_lastSyncDateKey);
+    final rateSource = prefs.getString(_sourceKey);
+    return ForeignCurrencyConfig.byCode(
+      code,
+      customRate: customRate,
+      lastSyncedDate: lastSyncedDate,
+      rateSource: rateSource,
+    );
+  }
+
+  /// 取得指定幣別目前儲存的最新匯率（若尚未快取則回傳內建預設匯率）
+  Future<double> getSavedRateForCode(String code) async {
+    final normalized = code.trim().toUpperCase();
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getDouble(_rateKey(normalized));
+    return ForeignCurrencyConfig.byCode(
+      normalized,
+      customRate: saved,
+    ).rateToTwd;
+  }
+
+  /// 向免費公開匯率 API（非 Google）抓取今日最新匯率並快取於本機
+  /// 若 [force] 為 false 且今天已更新過，則直接略過網路請求回傳 null
+  Future<DailyExchangeRateResult?> syncDailyRates({bool force = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final todayKey = Formatters.toDateKey(DateTime.now());
+    final lastSync = prefs.getString(_lastSyncDateKey);
+    if (!force && lastSync == todayKey) {
+      return null;
+    }
+
+    final result = await ref
+        .read(exchangeRateServiceProvider)
+        .fetchDailyRatesToTwd();
+
+    for (final entry in result.ratesToTwd.entries) {
+      await prefs.setDouble(_rateKey(entry.key), entry.value);
+    }
+    await prefs.setString(_lastSyncDateKey, todayKey);
+    await prefs.setString(_sourceKey, result.sourceName);
+
+    final activeCode = prefs.getString(_codeKey) ?? 'JPY';
+    final activeRate = prefs.getDouble(_rateKey(activeCode));
+    state = AsyncData(
+      ForeignCurrencyConfig.byCode(
+        activeCode,
+        customRate: activeRate,
+        lastSyncedDate: todayKey,
+        rateSource: result.sourceName,
+      ),
+    );
+    return result;
   }
 
   Future<void> setCurrencyAndRate(String code, double rate) async {
@@ -534,11 +592,16 @@ class ForeignCurrencyConfigNotifier
     await prefs.setString(_codeKey, normalized);
     if (rate > 0) {
       await prefs.setDouble(_rateKey(normalized), rate);
+      await prefs.setString(_sourceKey, '手動設定');
     }
+    final lastSyncedDate = prefs.getString(_lastSyncDateKey);
+    final rateSource = prefs.getString(_sourceKey);
     state = AsyncData(
       ForeignCurrencyConfig.byCode(
         normalized,
         customRate: rate > 0 ? rate : null,
+        lastSyncedDate: lastSyncedDate,
+        rateSource: rateSource,
       ),
     );
   }
@@ -548,8 +611,15 @@ class ForeignCurrencyConfigNotifier
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_codeKey, normalized);
     final savedRate = prefs.getDouble(_rateKey(normalized));
+    final lastSyncedDate = prefs.getString(_lastSyncDateKey);
+    final rateSource = prefs.getString(_sourceKey);
     state = AsyncData(
-      ForeignCurrencyConfig.byCode(normalized, customRate: savedRate),
+      ForeignCurrencyConfig.byCode(
+        normalized,
+        customRate: savedRate,
+        lastSyncedDate: lastSyncedDate,
+        rateSource: rateSource,
+      ),
     );
   }
 }

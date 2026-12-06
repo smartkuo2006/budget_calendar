@@ -1,9 +1,12 @@
 import 'package:budget_calendar/app.dart';
 import 'package:budget_calendar/core/database/app_database.dart';
+import 'package:budget_calendar/core/services/exchange_rate_service.dart';
 import 'package:budget_calendar/providers/app_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -99,15 +102,29 @@ void main() {
   testWidgets(
     'switches between TWD and independent Foreign Currency mode and draws today fortune',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'invoice_carrier_barcode': '/TEST123',
+      });
       final testDb = AppDatabase(
         databaseFactory: databaseFactoryFfi,
         customDbPath: inMemoryDatabasePath,
       );
       addTearDown(() => tester.runAsync(testDb.close));
 
+      final mockRateService = ExchangeRateService(
+        client: MockClient((request) async {
+          return http.Response(
+            '{"result":"success","rates":{"TWD":1,"JPY":4.72,"USD":0.0308,"KRW":43.2,"EUR":0.0289,"HKD":0.24}}',
+            200,
+          );
+        }),
+      );
+
       final container = ProviderContainer(
-        overrides: [appDatabaseProvider.overrideWithValue(testDb)],
+        overrides: [
+          appDatabaseProvider.overrideWithValue(testDb),
+          exchangeRateServiceProvider.overrideWithValue(mockRateService),
+        ],
       );
       addTearDown(container.dispose);
 
@@ -124,16 +141,27 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      // 1. 一鍵切換到外幣 (JPY) 模式
+      // 0. 點擊頂部載具條碼按鈕 -> 開啟完全獨立的全螢幕掃描專頁（不顯示首頁錢包餘額）
+      await tester.tap(find.byIcon(Icons.qr_code_scanner_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('電子發票載具'), findsOneWidget);
+      expect(find.text('/TEST123'), findsOneWidget);
+      expect(find.text('請將條碼出示給店員掃描'), findsOneWidget);
+      expect(find.text('個人錢包剩餘'), findsNothing);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      // 1. 一鍵切換到外幣 (JPY) 模式並自動套用每日公開匯率 (0.2119)
       expect(find.text('個人錢包剩餘'), findsOneWidget);
       await tester.tap(find.text('外幣 (JPY)'));
       await tester.pump();
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 120)),
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('外幣錢包剩餘（日幣 (JPY)）'), findsOneWidget);
+      expect(find.text('JPY 匯率 0.2119'), findsOneWidget);
       expect(find.text('外幣加錢 / 換匯'), findsOneWidget);
 
       // 一鍵切回台幣帳本

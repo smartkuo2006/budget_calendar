@@ -7,12 +7,60 @@ import '../../../models/category_model.dart';
 import '../../../models/foreign_and_fortune_models.dart';
 import '../../../providers/app_providers.dart';
 
-/// 獨立外幣錢包總覽卡片：顯示外幣餘額、約當台幣、本月外幣花費與離線匯率編輯按鈕
-class ForeignWalletCard extends ConsumerWidget {
+/// 獨立外幣錢包總覽卡片：顯示外幣餘額、約當台幣、本月外幣花費與每日自動更新匯率按鈕
+class ForeignWalletCard extends ConsumerStatefulWidget {
   const ForeignWalletCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ForeignWalletCard> createState() => _ForeignWalletCardState();
+}
+
+class _ForeignWalletCardState extends ConsumerState<ForeignWalletCard> {
+  bool _syncing = false;
+  bool _attemptedAutoSync = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_attemptedAutoSync) {
+        _attemptedAutoSync = true;
+        _syncRates(force: false, showFeedback: false);
+      }
+    });
+  }
+
+  Future<void> _syncRates({
+    required bool force,
+    required bool showFeedback,
+  }) async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      final result = await ref
+          .read(foreignCurrencyConfigProvider.notifier)
+          .syncDailyRates(force: force);
+      if (mounted && showFeedback) {
+        final message = result != null
+            ? '已更新今日匯率（來源：${result.sourceName}）'
+            : '今天已經是最新匯率囉！';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (_) {
+      if (mounted && showFeedback) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('目前無法連線取得匯率，已維持本機快取匯率')));
+      }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final config =
         ref.watch(foreignCurrencyConfigProvider).value ??
         ForeignCurrencyConfig.defaultJpy;
@@ -31,6 +79,12 @@ class ForeignWalletCard extends ConsumerWidget {
     final twdText = hidePersonal
         ? '≈ NT\$ ••••'
         : '≈ ${Formatters.currency(twdBalance)}';
+    final todayKey = Formatters.toDateKey(DateTime.now());
+    final syncLabel = config.lastSyncedDate == todayKey
+        ? '今日匯率 (${config.rateSource ?? '已同步'})'
+        : (config.lastSyncedDate != null
+              ? '匯率更新：${config.lastSyncedDate}'
+              : '內建／離線匯率');
 
     return Card(
       child: Padding(
@@ -63,7 +117,7 @@ class ForeignWalletCard extends ConsumerWidget {
                 ),
                 InkWell(
                   borderRadius: BorderRadius.circular(10),
-                  onTap: () => _showRateEditorDialog(context, ref, config),
+                  onTap: () => _showRateEditorDialog(context, config),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -90,7 +144,31 @@ class ForeignWalletCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _syncing
+                      ? null
+                      : () => _syncRates(force: true, showFeedback: true),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: _syncing
+                        ? SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: accentColor,
+                            ),
+                          )
+                        : Icon(
+                            Icons.sync_rounded,
+                            size: 16,
+                            color: accentColor,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 4),
                 InkWell(
                   borderRadius: BorderRadius.circular(8),
                   onTap: () =>
@@ -140,7 +218,16 @@ class ForeignWalletCard extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 4),
+            Text(
+              syncLabel,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: context.textHintColor,
+              ),
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -186,10 +273,11 @@ class ForeignWalletCard extends ConsumerWidget {
 
   Future<void> _showRateEditorDialog(
     BuildContext context,
-    WidgetRef ref,
     ForeignCurrencyConfig current,
   ) async {
     var selectedCode = current.code;
+    var dialogSyncing = false;
+    String? statusNote;
     final rateController = TextEditingController(
       text: current.rateToTwd.toString(),
     );
@@ -198,10 +286,10 @@ class ForeignWalletCard extends ConsumerWidget {
       context: context,
       builder: (dialogCtx) {
         return StatefulBuilder(
-          builder: (dialogCtx, setState) {
+          builder: (dialogCtx, setDialogState) {
             return AlertDialog(
               title: const Text(
-                '切換外幣與離線匯率',
+                '切換外幣與每日匯率',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
               ),
               content: Column(
@@ -224,16 +312,81 @@ class ForeignWalletCard extends ConsumerWidget {
                         ChoiceChip(
                           label: Text('${preset.symbol} ${preset.code}'),
                           selected: selectedCode == preset.code,
-                          onSelected: (_) {
-                            setState(() {
+                          onSelected: (_) async {
+                            final savedRate = await ref
+                                .read(foreignCurrencyConfigProvider.notifier)
+                                .getSavedRateForCode(preset.code);
+                            setDialogState(() {
                               selectedCode = preset.code;
-                              rateController.text = preset.rateToTwd.toString();
+                              rateController.text = savedRate.toString();
                             });
                           },
                         ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: dialogSyncing
+                          ? null
+                          : () async {
+                              setDialogState(() {
+                                dialogSyncing = true;
+                                statusNote = null;
+                              });
+                              try {
+                                final res = await ref
+                                    .read(
+                                      foreignCurrencyConfigProvider.notifier,
+                                    )
+                                    .syncDailyRates(force: true);
+                                final freshRate =
+                                    res?.ratesToTwd[selectedCode] ??
+                                    await ref
+                                        .read(
+                                          foreignCurrencyConfigProvider
+                                              .notifier,
+                                        )
+                                        .getSavedRateForCode(selectedCode);
+                                setDialogState(() {
+                                  rateController.text = freshRate.toString();
+                                  statusNote =
+                                      '已套用今日最新匯率（${res?.sourceName ?? 'Open ER-API'}）';
+                                });
+                              } catch (_) {
+                                setDialogState(() {
+                                  statusNote = '無法連線取得匯率，請檢查網路或手動輸入';
+                                });
+                              } finally {
+                                setDialogState(() => dialogSyncing = false);
+                              }
+                            },
+                      icon: dialogSyncing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.sync_rounded, size: 17),
+                      label: Text(
+                        dialogSyncing ? '更新今日匯率中...' : '立即更新今日公開匯率',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  if (statusNote != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      statusNote!,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(dialogCtx).colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   TextField(
                     controller: rateController,
                     keyboardType: const TextInputType.numberWithOptions(
@@ -241,7 +394,7 @@ class ForeignWalletCard extends ConsumerWidget {
                     ),
                     decoration: InputDecoration(
                       labelText: '1 $selectedCode 折合台幣（NT\$）',
-                      helperText: '純離線儲存於本機，出國沒網路也能照常換算',
+                      helperText: '支援每日自動抓匯率，也可隨時手動微調並離線快取',
                     ),
                   ),
                 ],

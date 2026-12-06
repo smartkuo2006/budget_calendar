@@ -1,6 +1,9 @@
 import 'package:budget_calendar/core/constants/character_birthdays.dart';
 import 'package:budget_calendar/core/database/app_database.dart';
+import 'package:budget_calendar/core/services/exchange_rate_service.dart';
 import 'package:budget_calendar/core/utils/quick_math_evaluator.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:budget_calendar/models/category_model.dart';
 import 'package:budget_calendar/models/event_model.dart';
 import 'package:budget_calendar/models/extra_feature_models.dart';
@@ -613,6 +616,44 @@ void main() {
           restoredFortune?.luckyCharacter,
           equals(firstDraw.luckyCharacter),
         );
+      },
+    );
+
+    test(
+      'fetches daily TWD exchange rates from Open ER-API and falls back cleanly',
+      () async {
+        // 1. 測試主站 Open ER-API 正常解析
+        final primaryClient = MockClient((request) async {
+          expect(request.url.host, equals('open.er-api.com'));
+          return http.Response(
+            '{"result":"success","rates":{"TWD":1,"JPY":4.72,"USD":0.0308,"KRW":43.2,"EUR":0.0289,"HKD":0.24}}',
+            200,
+          );
+        });
+        final primaryService = ExchangeRateService(client: primaryClient);
+        final primaryResult = await primaryService.fetchDailyRatesToTwd();
+        expect(primaryResult.sourceName, equals('Open ER-API'));
+        expect(primaryResult.ratesToTwd['JPY'], equals(0.2119));
+        expect(primaryResult.ratesToTwd['USD'], equals(32.47));
+        expect(primaryResult.ratesToTwd['HKD'], equals(4.17));
+
+        // 2. 測試主站異常時自動切換備援 Currency API
+        final fallbackClient = MockClient((request) async {
+          if (request.url.host == 'open.er-api.com') {
+            return http.Response('Internal Server Error', 500);
+          }
+          expect(request.url.host, equals('cdn.jsdelivr.net'));
+          return http.Response(
+            '{"date":"2026-12-06","twd":{"jpy":4.8,"usd":0.031,"krw":42.5,"eur":0.029,"hkd":0.242}}',
+            200,
+          );
+        });
+        final fallbackService = ExchangeRateService(client: fallbackClient);
+        final fallbackResult = await fallbackService.fetchDailyRatesToTwd();
+        expect(fallbackResult.sourceName, equals('Currency API'));
+        expect(fallbackResult.updatedDate, equals('2026-12-06'));
+        expect(fallbackResult.ratesToTwd['JPY'], equals(0.2083));
+        expect(fallbackResult.ratesToTwd['USD'], equals(32.26));
       },
     );
   });

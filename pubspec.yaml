@@ -1,7 +1,7 @@
 name: budget_calendar
 description: "A new Flutter project."
 publish_to: 'none'
-version: 2.2.0+5
+version: 2.3.0+6
 
 environment:
   sdk: ^3.10.3
@@ -14,6 +14,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   flutter_riverpod: ^3.3.2
+  http: ^1.6.0
   intl: ^0.20.2
   path: ^1.9.1
   path_provider: ^2.1.6
