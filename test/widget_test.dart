@@ -200,6 +200,12 @@ void main() {
       await tester.tap(find.text('收下今日神籤'));
       await tester.pumpAndSettle();
       expect(find.text('今日運勢御神籤'), findsOneWidget);
+
+      // 3. 驗證重要事件倒數日卡片可開啟管理面板
+      expect(find.text('重要事件倒數日'), findsOneWidget);
+      await tester.tap(find.text('重要事件倒數日'));
+      await tester.pumpAndSettle();
+      expect(find.text('新增倒數'), findsOneWidget);
     },
   );
 }

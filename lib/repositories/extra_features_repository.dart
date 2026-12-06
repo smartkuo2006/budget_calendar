@@ -116,4 +116,36 @@ class ExtraFeaturesRepository {
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
+
+  // ==================== 4. 重要事件倒數日 ====================
+
+  Future<List<CountdownEventModel>> getAllCountdowns() async {
+    final db = await _appDatabase.database;
+    final rows = await db.query(
+      'countdown_events',
+      orderBy: 'target_date ASC, id DESC',
+    );
+    return rows.map(CountdownEventModel.fromMap).toList(growable: false);
+  }
+
+  Future<int> insertCountdown(CountdownEventModel item) async {
+    final db = await _appDatabase.database;
+    return db.insert('countdown_events', item.toMap());
+  }
+
+  Future<void> updateCountdown(CountdownEventModel item) async {
+    if (item.id == null) return;
+    final db = await _appDatabase.database;
+    await db.update(
+      'countdown_events',
+      item.toMap(),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
+  }
+
+  Future<void> deleteCountdown(int id) async {
+    final db = await _appDatabase.database;
+    await db.delete('countdown_events', where: 'id = ?', whereArgs: [id]);
+  }
 }

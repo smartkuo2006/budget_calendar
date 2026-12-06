@@ -11,6 +11,7 @@ import '../../providers/app_providers.dart';
 import 'widgets/birthday_confetti_overlay.dart';
 import 'widgets/birthday_overview_sheet.dart';
 import 'widgets/carrier_barcode_sheet.dart';
+import 'widgets/countdown_events_card.dart';
 import 'widgets/daily_fortune_card.dart';
 import 'widgets/daily_memo_card.dart';
 import 'widgets/daily_transactions_card.dart';
@@ -266,6 +267,9 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
               const WaterTrackerCard(),
               const SizedBox(height: 10),
             ],
+            // 6b. 重要事件倒數日卡片（考試／演唱會／搶票／出國）
+            const CountdownEventsCard(),
+            const SizedBox(height: 10),
             // 7. 今日待辦事項打勾卡片
             const DailyMemoCard(),
             const SizedBox(height: 10),

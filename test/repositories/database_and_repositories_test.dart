@@ -656,5 +656,60 @@ void main() {
         expect(fallbackResult.ratesToTwd['USD'], equals(32.26));
       },
     );
+
+    test(
+      'creates, updates, computes days remaining, and backs up countdown events',
+      () async {
+        final extraRepo = ExtraFeaturesRepository(appDb);
+        final id = await extraRepo.insertCountdown(
+          const CountdownEventModel(
+            title: '日本行',
+            targetDate: '2026-12-20',
+            colorHex: '#F59E0B',
+            iconKey: 'flight',
+            createdAt: '2026-12-06T20:00:00',
+          ),
+        );
+        expect(id, greaterThan(0));
+
+        final list = await extraRepo.getAllCountdowns();
+        expect(list.length, equals(1));
+        expect(list.single.title, equals('日本行'));
+        expect(
+          list.single.daysRemainingFrom(DateTime(2026, 12, 6)),
+          equals(14),
+        );
+        expect(
+          list.single.statusLabel(DateTime(2026, 12, 6)),
+          equals('還有 14 天'),
+        );
+        expect(
+          list.single.statusLabel(DateTime(2026, 12, 20)),
+          equals('就是今天！'),
+        );
+        expect(
+          list.single.statusLabel(DateTime(2026, 12, 22)),
+          equals('已過 2 天'),
+        );
+
+        await extraRepo.updateCountdown(
+          list.single.copyWith(title: '東京自由行', iconKey: 'star'),
+        );
+        final updated = await extraRepo.getAllCountdowns();
+        expect(updated.single.title, equals('東京自由行'));
+
+        final jsonStr = await backupRepo.exportToJsonString();
+        await backupRepo.resetAllData();
+        expect(await extraRepo.getAllCountdowns(), isEmpty);
+
+        final preview = backupRepo.validateAndParseJson(jsonStr);
+        expect(preview.countdowns.length, equals(1));
+        await backupRepo.restoreFromPreview(preview);
+
+        final restored = await extraRepo.getAllCountdowns();
+        expect(restored.single.title, equals('東京自由行'));
+        expect(restored.single.iconKey, equals('star'));
+      },
+    );
   });
 }

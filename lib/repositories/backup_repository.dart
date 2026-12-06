@@ -20,6 +20,7 @@ class BackupPreview {
     this.weeklyCourses = const {},
     this.foreignTransactions = const [],
     this.dailyFortunes = const [],
+    this.countdowns = const [],
   });
 
   final String exportedAt;
@@ -32,6 +33,7 @@ class BackupPreview {
   final Map<int, String> weeklyCourses;
   final List<ForeignTransactionModel> foreignTransactions;
   final List<DailyFortuneModel> dailyFortunes;
+  final List<CountdownEventModel> countdowns;
 }
 
 class BackupFormatException implements Exception {
@@ -66,6 +68,10 @@ class BackupRepository {
       orderBy: 'id ASC',
     );
     final dailyFortunes = await db.query('daily_fortunes', orderBy: 'date ASC');
+    final countdowns = await db.query(
+      'countdown_events',
+      orderBy: 'target_date ASC, id ASC',
+    );
 
     final payload = <String, Object?>{
       'app_name': 'budget_calendar',
@@ -81,6 +87,7 @@ class BackupRepository {
         'weekly_courses': weeklyCourses,
         'foreign_transactions': foreignTransactions,
         'daily_fortunes': dailyFortunes,
+        'countdown_events': countdowns,
       },
     };
 
@@ -118,6 +125,7 @@ class BackupRepository {
     final rawCourses = data['weekly_courses'];
     final rawForeignTransactions = data['foreign_transactions'];
     final rawDailyFortunes = data['daily_fortunes'];
+    final rawCountdowns = data['countdown_events'];
 
     if (rawCategories is! List ||
         rawEvents is! List ||
@@ -220,6 +228,16 @@ class BackupRepository {
                 .toList(growable: false)
           : const <DailyFortuneModel>[];
 
+      final countdowns = rawCountdowns is List
+          ? rawCountdowns
+                .map(
+                  (e) => CountdownEventModel.fromMap(
+                    Map<String, Object?>.from(e as Map),
+                  ),
+                )
+                .toList(growable: false)
+          : const <CountdownEventModel>[];
+
       for (final tx in transactions) {
         if (tx.amount <= 0) {
           throw const BackupFormatException('備份檔內含有金額小於或等於 0 的異常帳目。');
@@ -247,6 +265,7 @@ class BackupRepository {
         weeklyCourses: weeklyCourses,
         foreignTransactions: foreignTransactions,
         dailyFortunes: dailyFortunes,
+        countdowns: countdowns,
       );
     } on BackupFormatException {
       rethrow;
@@ -268,6 +287,7 @@ class BackupRepository {
       await txn.delete('weekly_courses');
       await txn.delete('foreign_transactions');
       await txn.delete('daily_fortunes');
+      await txn.delete('countdown_events');
 
       for (final category in preview.categories) {
         await txn.insert('categories', category.toMap());
@@ -299,6 +319,9 @@ class BackupRepository {
       for (final fortune in preview.dailyFortunes) {
         await txn.insert('daily_fortunes', fortune.toMap());
       }
+      for (final countdown in preview.countdowns) {
+        await txn.insert('countdown_events', countdown.toMap());
+      }
     });
   }
 
@@ -315,6 +338,7 @@ class BackupRepository {
       await txn.delete('weekly_courses');
       await txn.delete('foreign_transactions');
       await txn.delete('daily_fortunes');
+      await txn.delete('countdown_events');
       await AppDatabase.seedDefaultCategories(txn);
     });
   }

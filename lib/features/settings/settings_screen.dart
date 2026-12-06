@@ -124,6 +124,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Text('• 外幣帳目：${preview.foreignTransactions.length} 筆'),
                 if (preview.dailyFortunes.isNotEmpty)
                   Text('• 運勢紀錄：${preview.dailyFortunes.length} 天'),
+                if (preview.countdowns.isNotEmpty)
+                  Text('• 倒數日事件：${preview.countdowns.length} 個'),
               ],
             ),
             actions: [

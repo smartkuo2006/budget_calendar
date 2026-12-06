@@ -462,6 +462,22 @@ final weeklyCoursesProvider = FutureProvider<Map<int, String>>((ref) async {
   return ref.watch(extraFeaturesRepositoryProvider).getWeeklyCoursesMap();
 });
 
+/// 重要事件倒數日清單（依目標日期排序：未來最近在前，已過期在後）
+final countdownEventsProvider = FutureProvider<List<CountdownEventModel>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  final raw = await ref
+      .watch(extraFeaturesRepositoryProvider)
+      .getAllCountdowns();
+  final now = DateTime.now();
+  final upcoming = raw.where((c) => c.daysRemainingFrom(now) >= 0).toList()
+    ..sort((a, b) => a.targetDate.compareTo(b.targetDate));
+  final past = raw.where((c) => c.daysRemainingFrom(now) < 0).toList()
+    ..sort((a, b) => b.targetDate.compareTo(a.targetDate));
+  return [...upcoming, ...past];
+});
+
 /// 最早開始使用 App 的活動日期（供零消費日星星徽章起算）
 final earliestActivityDateProvider = FutureProvider<String?>((ref) async {
   ref.watch(dataRevisionProvider);

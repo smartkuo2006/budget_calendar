@@ -10,7 +10,7 @@ class AppDatabase {
     : _databaseFactory = databaseFactory,
       _customDbPath = customDbPath;
 
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
   static const String dbFileName = 'budget_calendar.db';
 
   final DatabaseFactory? _databaseFactory;
@@ -74,9 +74,25 @@ class AppDatabase {
           if (oldVersion < 5) {
             await _createV5ForeignAndFortuneTables(db);
           }
+          if (oldVersion < 6) {
+            await _createV6CountdownTable(db);
+          }
         },
       ),
     );
+  }
+
+  static Future<void> _createV6CountdownTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS countdown_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        target_date TEXT NOT NULL,
+        color_hex TEXT NOT NULL DEFAULT '#4A90E2',
+        icon_key TEXT NOT NULL DEFAULT 'event',
+        created_at TEXT NOT NULL
+      )
+    ''');
   }
 
   static Future<void> _createV5ForeignAndFortuneTables(
@@ -217,6 +233,7 @@ class AppDatabase {
     await _createWaterLogsTable(db);
     await _createV4ExtraTables(db);
     await _createV5ForeignAndFortuneTables(db);
+    await _createV6CountdownTable(db);
   }
 
   /// 寫入貼合學生日常的預設彩色分類與常用詞快捷鍵
