@@ -68,7 +68,7 @@ void main() {
       expect(find.text('\$ ••••'), findsNothing);
 
       // 向下捲動檢視壽星卡片與喝水紀錄卡片（觸發底部卡片非同步查詢後透過 runAsync 等待真實 Isolate 回傳）
-      await tester.drag(find.byType(ListView).first, const Offset(0, -480));
+      await tester.drag(find.byType(ListView).first, const Offset(0, -640));
       await tester.pump();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 120)),
@@ -169,8 +169,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('個人錢包剩餘'), findsOneWidget);
 
-      // 2. 向下捲動查看每日御神籤並抽出今日運勢（捲足距離避開右下角懸浮按鈕）
-      await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+      // 2. 驗證每月預算、成就徽章牆與今天吃什麼入口
+      expect(find.text('設定本月個人預算'), findsOneWidget);
+      await tester.tap(find.text('今天吃什麼？抽籤'));
+      await tester.pumpAndSettle();
+      expect(find.text('今天吃什麼？隨機抽籤'), findsOneWidget);
+      await tester.tap(find.text('幫我決定吃什麼！'));
+      await tester.pump(const Duration(milliseconds: 1100));
+      await tester.pumpAndSettle();
+      expect(find.text('記這餐'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('成就徽章'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 120)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('記帳連續天數 ＆ 成就徽章牆'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // 3. 向下捲動查看每日御神籤並抽出今日運勢（捲足距離避開右下角懸浮按鈕）
+      await tester.drag(find.byType(ListView).first, const Offset(0, -760));
       await tester.pump();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 120)),

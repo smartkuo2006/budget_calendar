@@ -243,3 +243,122 @@ class CountdownEventModel {
     );
   }
 }
+
+/// 單一成就徽章定義（全常數 Material Icons，支援 Release APK Tree-Shaking）
+class AchievementBadge {
+  const AchievementBadge({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.color,
+    required this.unlocked,
+    required this.progressText,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final IconData icon;
+  final Color color;
+  final bool unlocked;
+  final String progressText;
+}
+
+/// 記帳連續天數（Streak）與成就統計資料
+class UserAchievementStats {
+  const UserAchievementStats({
+    required this.currentStreak,
+    required this.longestStreak,
+    required this.totalRecordedDays,
+    required this.totalTransactions,
+    required this.waterGoalDays,
+    required this.daikichiCount,
+    required this.completedPiggyBanks,
+  });
+
+  final int currentStreak;
+  final int longestStreak;
+  final int totalRecordedDays;
+  final int totalTransactions;
+  final int waterGoalDays;
+  final int daikichiCount;
+  final int completedPiggyBanks;
+
+  List<AchievementBadge> get badges => [
+    AchievementBadge(
+      id: 'first_tx',
+      title: '記帳新手上路',
+      description: '完成第 1 筆記帳紀錄',
+      icon: Icons.edit_note_rounded,
+      color: const Color(0xFF4A90E2),
+      unlocked: totalTransactions >= 1,
+      progressText: '${totalTransactions.clamp(0, 1)} / 1 筆',
+    ),
+    AchievementBadge(
+      id: 'streak_3',
+      title: '連記 3 天達人',
+      description: '連續 3 天以上都有記帳',
+      icon: Icons.local_fire_department_rounded,
+      color: const Color(0xFFF97316),
+      unlocked: longestStreak >= 3,
+      progressText: '${longestStreak.clamp(0, 3)} / 3 天',
+    ),
+    AchievementBadge(
+      id: 'streak_7',
+      title: '一週不間斷',
+      description: '連續 7 天以上持續記帳',
+      icon: Icons.workspace_premium_rounded,
+      color: const Color(0xFF8B5CF6),
+      unlocked: longestStreak >= 7,
+      progressText: '${longestStreak.clamp(0, 7)} / 7 天',
+    ),
+    AchievementBadge(
+      id: 'streak_30',
+      title: '記帳鐵人傳說',
+      description: '連續 30 天記帳不斷更',
+      icon: Icons.military_tech_rounded,
+      color: const Color(0xFFEF4444),
+      unlocked: longestStreak >= 30,
+      progressText: '${longestStreak.clamp(0, 30)} / 30 天',
+    ),
+    AchievementBadge(
+      id: 'water_3',
+      title: '補水小天才',
+      description: '累計 3 天達成每日喝水目標',
+      icon: Icons.water_drop_rounded,
+      color: const Color(0xFF0EA5E9),
+      unlocked: waterGoalDays >= 3,
+      progressText: '${waterGoalDays.clamp(0, 3)} / 3 天',
+    ),
+    AchievementBadge(
+      id: 'water_14',
+      title: '水嫩養生王',
+      description: '累計 14 天達成每日喝水目標',
+      icon: Icons.spa_rounded,
+      color: const Color(0xFF10B981),
+      unlocked: waterGoalDays >= 14,
+      progressText: '${waterGoalDays.clamp(0, 14)} / 14 天',
+    ),
+    AchievementBadge(
+      id: 'daikichi_1',
+      title: '神社大吉歐皇',
+      description: '在每日御神籤抽到「大吉」',
+      icon: Icons.temple_buddhist_rounded,
+      color: const Color(0xFFF59E0B),
+      unlocked: daikichiCount >= 1,
+      progressText: '${daikichiCount.clamp(0, 1)} / 1 次',
+    ),
+    AchievementBadge(
+      id: 'piggy_1',
+      title: '夢想撲滿圓夢',
+      description: '達成 1 個存錢撲滿目標金額',
+      icon: Icons.savings_rounded,
+      color: const Color(0xFFEC407A),
+      unlocked: completedPiggyBanks >= 1,
+      progressText: '${completedPiggyBanks.clamp(0, 1)} / 1 個',
+    ),
+  ];
+
+  int get unlockedCount => badges.where((b) => b.unlocked).length;
+}

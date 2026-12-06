@@ -711,5 +711,57 @@ void main() {
         expect(restored.single.iconKey, equals('star'));
       },
     );
+
+    test(
+      'computes consecutive streak days and unlocks achievement badges accurately',
+      () async {
+        final extraRepo = ExtraFeaturesRepository(appDb);
+        final categories = await categoryRepo.getAllCategories();
+        final foodCat = categories.firstWhere(
+          (c) => c.type == TransactionType.expense,
+        );
+
+        // 連續 3 天記帳（12/05, 12/06, 12/07）
+        for (final date in ['2026-12-05', '2026-12-06', '2026-12-07']) {
+          await txRepo.insertTransaction(
+            TransactionModel(
+              amount: 100,
+              type: TransactionType.expense,
+              categoryId: foodCat.id!,
+              itemNote: '午餐',
+              date: date,
+              createdAt: '${date}T12:00:00',
+            ),
+          );
+        }
+
+        // 3 天喝水達標（>= 4 杯）
+        for (final date in ['2026-12-05', '2026-12-06', '2026-12-07']) {
+          await waterRepo.adjustCups(date, 4);
+        }
+
+        // 達成 1 個夢想撲滿
+        final goalId = await extraRepo.insertSavingsGoal(
+          const SavingsGoalModel(
+            title: '買耳機',
+            targetAmount: 1000,
+            createdAt: '2026-12-07T08:00:00',
+          ),
+        );
+        await extraRepo.adjustSavingsGoalAmount(goalId, 1000);
+
+        final stats = await extraRepo.getAchievementStats(
+          waterGoal: 4,
+          nowOverride: DateTime(2026, 12, 7),
+        );
+        expect(stats.currentStreak, equals(3));
+        expect(stats.longestStreak, equals(3));
+        expect(stats.totalRecordedDays, equals(3));
+        expect(stats.totalTransactions, equals(3));
+        expect(stats.waterGoalDays, equals(3));
+        expect(stats.completedPiggyBanks, equals(1));
+        expect(stats.unlockedCount, equals(4));
+      },
+    );
   });
 }

@@ -19,14 +19,17 @@ import 'widgets/debts_tracker_sheet.dart';
 import 'widgets/foreign_transaction_sheet.dart';
 import 'widgets/foreign_transactions_card.dart';
 import 'widgets/foreign_wallet_card.dart';
+import 'widgets/monthly_budget_card.dart';
 import 'widgets/overdue_rollover_banner.dart';
 import 'widgets/savings_goals_sheet.dart';
 import 'widgets/spending_calendar_card.dart';
+import 'widgets/streak_and_badges_sheet.dart';
 import 'widgets/top_up_sheet.dart';
 import 'widgets/transaction_entry_sheet.dart';
 import 'widgets/transaction_search_sheet.dart';
 import 'widgets/wallet_summary_card.dart';
 import 'widgets/water_tracker_card.dart';
+import 'widgets/what_to_eat_sheet.dart';
 
 /// 頁籤 1：月曆首頁（v2.0 完全體：整合載具條碼、撲滿、代墊待收、今日課表提示、慶生彩帶特效與零消費日徽章）
 class CalendarHomeScreen extends ConsumerStatefulWidget {
@@ -51,6 +54,7 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
     final foreignConfig =
         ref.watch(foreignCurrencyConfigProvider).value ??
         ForeignCurrencyConfig.defaultJpy;
+    final achievementStats = ref.watch(achievementStatsProvider).value;
     final debts = ref.watch(debtsProvider).value ?? const <DebtRecordModel>[];
     final pendingOwedToMe = debts
         .where((d) => !d.isSettled && d.direction == DebtDirection.owedToMe)
@@ -168,6 +172,33 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              // 1c. 連續記帳徽章 ＆ 今天吃什麼 雙快捷工具列
+              Row(
+                children: [
+                  Expanded(
+                    child: _MiniFeatureButton(
+                      icon: Icons.local_fire_department_rounded,
+                      iconColor: const Color(0xFFF97316),
+                      label:
+                          '連續 ${achievementStats?.currentStreak ?? 0} 天 · 成就徽章',
+                      onTap: () => showStreakAndBadgesSheet(context),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MiniFeatureButton(
+                      icon: Icons.restaurant_menu_rounded,
+                      iconColor: const Color(0xFF10B981),
+                      label: '今天吃什麼？抽籤',
+                      onTap: () => showWhatToEatSheet(context),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // 1d. 每月個人預算進度條 ＋ 每日建議花費額度
+              const MonthlyBudgetCard(),
               const SizedBox(height: 10),
             ],
             // 2. 直看每日花費（自動依台幣/外幣模式切換）、零消費星星與角色生日的互動月曆

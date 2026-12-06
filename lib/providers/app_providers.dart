@@ -710,3 +710,95 @@ final selectedDateFortuneProvider = FutureProvider<DailyFortuneModel?>((
   final dateKey = Formatters.toDateKey(ref.watch(selectedDateProvider));
   return ref.watch(fortuneRepositoryProvider).getFortuneByDate(dateKey);
 });
+
+/// 每月個人預算設定（0 代表尚未設定預算上限）
+class MonthlyBudgetNotifier extends AsyncNotifier<int> {
+  static const String _prefsKey = 'monthly_personal_budget';
+
+  @override
+  Future<int> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_prefsKey) ?? 0;
+  }
+
+  Future<void> setBudget(int amount) async {
+    final normalized = amount < 0 ? 0 : amount;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_prefsKey, normalized);
+    state = AsyncData(normalized);
+  }
+}
+
+final monthlyBudgetProvider = AsyncNotifierProvider<MonthlyBudgetNotifier, int>(
+  MonthlyBudgetNotifier.new,
+);
+
+/// 今天吃什麼？離線美食抽籤清單
+class WhatToEatOptionsNotifier extends AsyncNotifier<List<String>> {
+  static const String _prefsKey = 'what_to_eat_options';
+  static const List<String> defaultOptions = [
+    '便當',
+    '拉麵',
+    '滷味',
+    '水餃／鍋貼',
+    '學餐自助餐',
+    '麥當勞／速食',
+    '咖哩飯',
+    '義大利麵',
+    '超商微波',
+    '乾麵＋湯',
+    '丼飯',
+    '小火鍋',
+  ];
+
+  @override
+  Future<List<String>> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_prefsKey);
+    if (saved == null || saved.isEmpty) return defaultOptions;
+    return saved;
+  }
+
+  Future<void> addOption(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final current = List<String>.from(state.value ?? defaultOptions);
+    if (!current.contains(trimmed)) {
+      current.add(trimmed);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefsKey, current);
+      state = AsyncData(current);
+    }
+  }
+
+  Future<void> removeOption(String name) async {
+    final current = List<String>.from(state.value ?? defaultOptions);
+    if (current.length <= 2) return;
+    current.remove(name);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_prefsKey, current);
+    state = AsyncData(current);
+  }
+
+  Future<void> resetDefaults() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefsKey);
+    state = const AsyncData(defaultOptions);
+  }
+}
+
+final whatToEatOptionsProvider =
+    AsyncNotifierProvider<WhatToEatOptionsNotifier, List<String>>(
+      WhatToEatOptionsNotifier.new,
+    );
+
+/// 記帳連續天數（Streak）與成就徽章統計 Provider
+final achievementStatsProvider = FutureProvider<UserAchievementStats>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  final waterGoal = ref.watch(waterDailyGoalProvider).value ?? 4;
+  return ref
+      .watch(extraFeaturesRepositoryProvider)
+      .getAchievementStats(waterGoal: waterGoal);
+});
