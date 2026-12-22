@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/character_birthdays.dart';
 import '../core/database/app_database.dart';
+import '../core/services/app_update_service.dart';
 import '../core/services/exchange_rate_service.dart';
 import '../core/utils/formatters.dart';
 import '../models/category_model.dart';
@@ -64,6 +65,10 @@ final fortuneRepositoryProvider = Provider<FortuneRepository>((ref) {
 
 final exchangeRateServiceProvider = Provider<ExchangeRateService>((ref) {
   return ExchangeRateService();
+});
+
+final appUpdateServiceProvider = Provider<AppUpdateService>((ref) {
+  return AppUpdateService();
 });
 
 /// 資料變動版本計數器：每當新增/修改/刪除帳目、備忘或分類時遞增，觸發相關畫面自動刷新
@@ -802,3 +807,77 @@ final achievementStatsProvider = FutureProvider<UserAchievementStats>((
       .watch(extraFeaturesRepositoryProvider)
       .getAchievementStats(waterGoal: waterGoal);
 });
+
+/// 自動更新偏好設定狀態
+class AutoUpdateSettings {
+  const AutoUpdateSettings({
+    this.autoCheckEnabled = true,
+    this.lastCheckedDate,
+    this.skippedVersion,
+  });
+
+  final bool autoCheckEnabled;
+  final String? lastCheckedDate;
+  final String? skippedVersion;
+}
+
+class AutoUpdateSettingsNotifier extends AsyncNotifier<AutoUpdateSettings> {
+  static const String _enabledKey = 'auto_update_enabled';
+  static const String _lastCheckKey = 'auto_update_last_checked_date';
+  static const String _skippedKey = 'auto_update_skipped_version';
+
+  @override
+  Future<AutoUpdateSettings> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    return AutoUpdateSettings(
+      autoCheckEnabled: prefs.getBool(_enabledKey) ?? true,
+      lastCheckedDate: prefs.getString(_lastCheckKey),
+      skippedVersion: prefs.getString(_skippedKey),
+    );
+  }
+
+  Future<void> setAutoCheckEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_enabledKey, enabled);
+    final current = state.value ?? const AutoUpdateSettings();
+    state = AsyncData(
+      AutoUpdateSettings(
+        autoCheckEnabled: enabled,
+        lastCheckedDate: current.lastCheckedDate,
+        skippedVersion: current.skippedVersion,
+      ),
+    );
+  }
+
+  Future<void> markCheckedToday() async {
+    final today = Formatters.toDateKey(DateTime.now());
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_lastCheckKey, today);
+    final current = state.value ?? const AutoUpdateSettings();
+    state = AsyncData(
+      AutoUpdateSettings(
+        autoCheckEnabled: current.autoCheckEnabled,
+        lastCheckedDate: today,
+        skippedVersion: current.skippedVersion,
+      ),
+    );
+  }
+
+  Future<void> skipVersion(String version) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_skippedKey, version);
+    final current = state.value ?? const AutoUpdateSettings();
+    state = AsyncData(
+      AutoUpdateSettings(
+        autoCheckEnabled: current.autoCheckEnabled,
+        lastCheckedDate: current.lastCheckedDate,
+        skippedVersion: version,
+      ),
+    );
+  }
+}
+
+final autoUpdateSettingsProvider =
+    AsyncNotifierProvider<AutoUpdateSettingsNotifier, AutoUpdateSettings>(
+      AutoUpdateSettingsNotifier.new,
+    );

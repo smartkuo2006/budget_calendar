@@ -1,5 +1,6 @@
 import 'package:budget_calendar/core/constants/character_birthdays.dart';
 import 'package:budget_calendar/core/database/app_database.dart';
+import 'package:budget_calendar/core/services/app_update_service.dart';
 import 'package:budget_calendar/core/services/exchange_rate_service.dart';
 import 'package:budget_calendar/core/utils/quick_math_evaluator.dart';
 import 'package:http/http.dart' as http;
@@ -761,6 +762,37 @@ void main() {
         expect(stats.waterGoalDays, equals(3));
         expect(stats.completedPiggyBanks, equals(1));
         expect(stats.unlockedCount, equals(4));
+      },
+    );
+
+    test(
+      'checks GitHub Releases API for newer versions and extracts APK asset URL',
+      () async {
+        expect(AppUpdateService.isNewerVersion('v2.7.0', '2.6.0'), isTrue);
+        expect(AppUpdateService.isNewerVersion('2.6.1', '2.6.0'), isTrue);
+        expect(AppUpdateService.isNewerVersion('v2.6.0', '2.6.0'), isFalse);
+        expect(AppUpdateService.isNewerVersion('2.5.9', '2.6.0'), isFalse);
+
+        final client = MockClient((request) async {
+          expect(request.url.host, equals('api.github.com'));
+          return http.Response(
+            '{"tag_name":"v2.7.0","body":"修正與優化","html_url":"https://github.com/smartkuo2006/budget_calendar/releases/tag/v2.7.0","assets":[{"name":"budget_v2.7.apk","size":60000000,"browser_download_url":"https://github.com/smartkuo2006/budget_calendar/releases/download/v2.7.0/budget_v2.7.apk"}]}',
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        });
+
+        final service = AppUpdateService(client: client);
+        final update = await service.checkForUpdate(installedVersion: '2.6.0');
+        expect(update, isNotNull);
+        expect(update!.version, equals('2.7.0'));
+        expect(update.apkDownloadUrl, endsWith('budget_v2.7.apk'));
+        expect(update.apkSizeBytes, equals(60000000));
+
+        final noUpdate = await service.checkForUpdate(
+          installedVersion: '2.7.0',
+        );
+        expect(noUpdate, isNull);
       },
     );
   });

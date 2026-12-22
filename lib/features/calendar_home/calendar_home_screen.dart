@@ -536,7 +536,7 @@ class _BirthdayCelebrationCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '🎂 ${birthday.monthDayLabel} ${birthday.name} 生日快樂！',
+                    '${birthday.monthDayLabel} ${birthday.name} 生日快樂',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
@@ -544,7 +544,7 @@ class _BirthdayCelebrationCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${birthday.band} · 點一下卡片撒彩帶慶生 🎉',
+                    '${birthday.band} · 點擊可再次播放慶生特效',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: context.textSecondaryColor,

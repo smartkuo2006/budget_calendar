@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/backup/backup_file_helper.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/app_update_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/app_providers.dart';
 import '../../repositories/backup_repository.dart';
@@ -12,6 +13,7 @@ import '../calendar_home/widgets/carrier_barcode_sheet.dart';
 import 'category_manager_screen.dart';
 import 'character_theme_sheet.dart';
 import 'weekly_courses_sheet.dart';
+import 'widgets/app_update_dialog.dart';
 
 /// 頁籤 3：設定（v1.1：新增深淺色主題模式切換、常用詞與分類管理、生活費／4杯喝水目標、JSON 本地備份還原）
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -23,6 +25,34 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
+  bool _checkingUpdate = false;
+
+  Future<void> _checkUpdateManually() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final release = await ref.read(appUpdateServiceProvider).checkForUpdate();
+      await ref.read(autoUpdateSettingsProvider.notifier).markCheckedToday();
+      if (!mounted) return;
+      if (release == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('目前已是最新版本 (v${AppUpdateService.currentVersion})'),
+          ),
+        );
+      } else {
+        await showAppUpdateDialog(context, release);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('無法連線檢查更新：$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
 
   String _buildBackupFileName() {
     final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
@@ -595,7 +625,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          // 5. 資料清空重置
+          // 5. 軟體版本與自動更新（GitHub Releases）
+          _buildUpdateCard(context),
+          const SizedBox(height: 12),
+          // 6. 資料清空重置
           Card(
             child: ListTile(
               leading: CircleAvatar(
@@ -621,6 +654,85 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildUpdateCard(BuildContext context) {
+    final updateSettings =
+        ref.watch(autoUpdateSettingsProvider).value ??
+        const AutoUpdateSettings();
+    final accentColor = Theme.of(context).colorScheme.primary;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.system_update_alt_rounded,
+                  color: accentColor,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '版本與自動更新',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: context.textPrimaryColor,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  'v${AppUpdateService.currentVersion}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: context.textSecondaryColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text(
+                '啟動時自動檢查更新',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                updateSettings.lastCheckedDate != null
+                    ? '上次檢查：${updateSettings.lastCheckedDate}'
+                    : '透過 GitHub Releases 檢查新版本',
+                style: const TextStyle(fontSize: 12),
+              ),
+              value: updateSettings.autoCheckEnabled,
+              onChanged: (v) => ref
+                  .read(autoUpdateSettingsProvider.notifier)
+                  .setAutoCheckEnabled(v),
+            ),
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: _checkingUpdate ? null : _checkUpdateManually,
+              icon: _checkingUpdate
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(
+                _checkingUpdate ? '檢查中...' : '檢查更新',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

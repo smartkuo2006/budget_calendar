@@ -1,5 +1,6 @@
 import 'package:budget_calendar/app.dart';
 import 'package:budget_calendar/core/database/app_database.dart';
+import 'package:budget_calendar/core/services/app_update_service.dart';
 import 'package:budget_calendar/core/services/exchange_rate_service.dart';
 import 'package:budget_calendar/providers/app_providers.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +30,14 @@ void main() {
       addTearDown(() => tester.runAsync(testDb.close));
 
       final container = ProviderContainer(
-        overrides: [appDatabaseProvider.overrideWithValue(testDb)],
+        overrides: [
+          appDatabaseProvider.overrideWithValue(testDb),
+          appUpdateServiceProvider.overrideWithValue(
+            AppUpdateService(
+              client: MockClient((_) async => http.Response('{}', 404)),
+            ),
+          ),
+        ],
       );
       addTearDown(container.dispose);
 
@@ -93,9 +101,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('《Our Notes》推角應援主題色'), findsOneWidget);
       expect(find.text('每週固定課表設定'), findsOneWidget);
-      await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+      await tester.drag(find.byType(ListView).last, const Offset(0, -450));
       await tester.pumpAndSettle();
       expect(find.text('JSON 本地備份與還原（純離線）'), findsOneWidget);
+      expect(find.text('版本與自動更新'), findsOneWidget);
     },
   );
 
@@ -120,10 +129,15 @@ void main() {
         }),
       );
 
+      final mockUpdateService = AppUpdateService(
+        client: MockClient((_) async => http.Response('{}', 404)),
+      );
+
       final container = ProviderContainer(
         overrides: [
           appDatabaseProvider.overrideWithValue(testDb),
           exchangeRateServiceProvider.overrideWithValue(mockRateService),
+          appUpdateServiceProvider.overrideWithValue(mockUpdateService),
         ],
       );
       addTearDown(container.dispose);
@@ -194,9 +208,13 @@ void main() {
       // 3. 向下捲動查看每日御神籤並抽出今日運勢（捲足距離避開右下角懸浮按鈕）
       await tester.drag(find.byType(ListView).first, const Offset(0, -760));
       await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 120)),
-      );
+      for (var i = 0; i < 15; i++) {
+        if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
 
       expect(find.text('每日御神籤・今日運勢'), findsOneWidget);

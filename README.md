@@ -46,6 +46,14 @@
   - 設定每月個人預算上限，自動依月底剩餘天數試算「每日建議不超過金額」，超支前自動變色提醒。
   - 自動累計連續記帳天數（Streak）、歷史最長紀錄與 8 款專屬成就徽章（記帳、喝水、御神籤大吉、夢想撲滿）。
   - 內建「今天吃什麼？」離線美食轉盤抽籤，可自由增減口袋名單，抽中後一鍵順手記餐費。
+- **🔄 內建自動更新（GitHub Releases）＆ 免費 Material 向量圖示（v2.6 新增）**：
+  - 採用開源免費 Material Icons 向量設計取代舊版圖示，並精簡介面文案與圓角邊框，呈現清爽俐落的筆記本質感。
+  - App 啟動時自動靜默檢查 GitHub Releases 是否有新版本，亦可在「設定 → 版本與自動更新」手動檢查，偵測到新版可直接在 App 內下載 `.apk` 並呼叫系統安裝程式一鍵升級。
+
+### 📦 日後發布新版給自動更新的維護步驟
+1. 編譯新版 APK（`flutter build apk --release`）並更新 `pubspec.yaml` 與 `lib/core/services/app_update_service.dart` 中的 `currentVersion`。
+2. 到 GitHub Repository 的 **Releases → Draft a new release**，填入新版本 Tag（例如 `v2.7.0`）與更新說明。
+3. 將編譯好的 `.apk` 拖曳附加到 Release Assets 並發布，所有已安裝的手機開啟 App 時就會自動收到更新通知！
 
 ---
 

@@ -148,10 +148,8 @@ class _WhatToEatSheetState extends ConsumerState<_WhatToEatSheet> {
                 children: [
                   Text(
                     _spinning
-                        ? '命運轉盤轉動中...'
-                        : (_pickedFood != null
-                              ? '🎉 就決定是你了！'
-                              : '不知道要吃什麼？按下面抽一餐'),
+                        ? '抽籤中...'
+                        : (_pickedFood != null ? '抽出結果' : '點擊下方開始抽籤'),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -159,17 +157,24 @@ class _WhatToEatSheetState extends ConsumerState<_WhatToEatSheet> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    _displayFood ?? '🍽️',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                      color: _pickedFood != null
-                          ? accentColor
-                          : context.textPrimaryColor,
+                  if (_displayFood == null)
+                    Icon(
+                      Icons.restaurant_rounded,
+                      size: 32,
+                      color: context.textHintColor,
+                    )
+                  else
+                    Text(
+                      _displayFood!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        color: _pickedFood != null
+                            ? accentColor
+                            : context.textPrimaryColor,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

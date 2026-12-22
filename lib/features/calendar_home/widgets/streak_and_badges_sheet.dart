@@ -76,20 +76,13 @@ class _StreakAndBadgesSheet extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 14),
-          // 頂部連續天數火焰摘要卡
+          // 頂部連續天數摘要卡（扁平俐落風格）
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  const Color(0xFFF97316).withValues(alpha: 0.16),
-                  const Color(0xFFF59E0B).withValues(alpha: 0.10),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: const Color(0xFFF97316).withValues(alpha: 0.35),
-              ),
+              color: context.subtleBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: context.borderColor),
             ),
             child: Row(
               children: [

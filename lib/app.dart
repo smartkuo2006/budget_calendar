@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/formatters.dart';
 import 'features/calendar_home/calendar_home_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/settings/widgets/app_update_dialog.dart';
 import 'features/statistics/statistics_screen.dart';
 import 'providers/app_providers.dart';
 
@@ -58,18 +60,54 @@ class BudgetCalendarApp extends ConsumerWidget {
   }
 }
 
-/// 底部三大頁籤導覽骨架（月曆首頁、統計報表、設定）
-class MainTabShell extends ConsumerWidget {
+/// 底部三大頁籤導覽骨架（月曆首頁、統計報表、設定），啟動時自動靜默檢查更新
+class MainTabShell extends ConsumerStatefulWidget {
   const MainTabShell({super.key});
 
+  @override
+  ConsumerState<MainTabShell> createState() => _MainTabShellState();
+}
+
+class _MainTabShellState extends ConsumerState<MainTabShell> {
   static const List<Widget> _pages = [
     CalendarHomeScreen(),
     StatisticsScreen(),
     SettingsScreen(),
   ];
 
+  bool _checkedStartupUpdate = false;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_checkedStartupUpdate) {
+        _checkedStartupUpdate = true;
+        _checkUpdateSilently();
+      }
+    });
+  }
+
+  Future<void> _checkUpdateSilently() async {
+    try {
+      final settings = await ref.read(autoUpdateSettingsProvider.future);
+      if (!settings.autoCheckEnabled) return;
+      final todayKey = Formatters.toDateKey(DateTime.now());
+      if (settings.lastCheckedDate == todayKey) return;
+
+      final release = await ref.read(appUpdateServiceProvider).checkForUpdate();
+      await ref.read(autoUpdateSettingsProvider.notifier).markCheckedToday();
+      if (!mounted || release == null) return;
+      if (settings.skippedVersion == release.version) return;
+
+      await showAppUpdateDialog(context, release);
+    } catch (_) {
+      // 離線或檢查逾時靜默忽略，不干擾正常使用
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final currentIndex = ref.watch(selectedTabProvider);
 
     return Scaffold(

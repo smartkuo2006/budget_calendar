@@ -54,7 +54,7 @@ class MonthlyBudgetCard extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        '自動試算每天建議花費額度，月底不吃土',
+                        '依月底剩餘天數計算每日建議額度',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: context.textSecondaryColor,
@@ -116,7 +116,7 @@ class MonthlyBudgetCard extends ConsumerWidget {
     if (hidePersonal) {
       adviceLine = '已隱藏個人金額（點小眼睛可恢復顯示）';
     } else if (remaining < 0) {
-      adviceLine = '本月已超支 ${Formatters.currency(remaining.abs())}，接下來記得省著花喔！';
+      adviceLine = '本月已超支 ${Formatters.currency(remaining.abs())}';
     } else if (remainingDays > 0) {
       adviceLine =
           '距月底還有 $remainingDays 天 · 每日建議不超過 ${Formatters.currency(dailyAllowance)}';

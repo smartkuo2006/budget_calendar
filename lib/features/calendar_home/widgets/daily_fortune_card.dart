@@ -183,7 +183,7 @@ class DailyFortuneCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '搖一搖抽今日財運與《Our Notes》幸運搭檔！',
+                    '抽取今日財運與幸運角色',
                     style: TextStyle(
                       fontSize: 12,
                       color: context.textSecondaryColor,
