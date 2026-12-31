@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/formatters.dart';
@@ -59,6 +60,7 @@ class WalletSummaryCard extends ConsumerWidget {
                       InkWell(
                         borderRadius: BorderRadius.circular(8),
                         onTap: () {
+                          HapticFeedback.selectionClick();
                           ref
                               .read(hidePersonalAmountsProvider.notifier)
                               .toggle();

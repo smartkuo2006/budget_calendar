@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/formatters.dart';
@@ -11,6 +12,7 @@ class WaterTrackerCard extends ConsumerWidget {
   static const Color waterColor = Color(0xFF0EA5E9);
 
   Future<void> _setCups(WidgetRef ref, String dateKey, int newCups) async {
+    HapticFeedback.lightImpact();
     await ref.read(waterRepositoryProvider).setCups(dateKey, newCups);
     ref.read(dataRevisionProvider.notifier).notifyChanged();
   }

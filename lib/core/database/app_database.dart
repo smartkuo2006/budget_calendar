@@ -10,7 +10,7 @@ class AppDatabase {
     : _databaseFactory = databaseFactory,
       _customDbPath = customDbPath;
 
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
   static const String dbFileName = 'budget_calendar.db';
 
   final DatabaseFactory? _databaseFactory;
@@ -77,8 +77,17 @@ class AppDatabase {
           if (oldVersion < 6) {
             await _createV6CountdownTable(db);
           }
+          if (oldVersion < 7) {
+            await _createV7Indexes(db);
+          }
         },
       ),
+    );
+  }
+
+  static Future<void> _createV7Indexes(DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_foreign_tx_currency_date ON foreign_transactions(currency_code, date)',
     );
   }
 
@@ -234,6 +243,7 @@ class AppDatabase {
     await _createV4ExtraTables(db);
     await _createV5ForeignAndFortuneTables(db);
     await _createV6CountdownTable(db);
+    await _createV7Indexes(db);
   }
 
   /// 寫入貼合學生日常的預設彩色分類與常用詞快捷鍵

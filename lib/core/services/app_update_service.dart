@@ -32,7 +32,7 @@ class AppUpdateService {
   final http.Client _client;
 
   /// 目前 App 版本（與 pubspec.yaml 同步）
-  static const String currentVersion = '2.8.0';
+  static const String currentVersion = '3.0.0';
   static const String repoOwner = 'smartkuo2006';
   static const String repoName = 'budget_calendar';
 
@@ -139,7 +139,9 @@ class AppUpdateService {
     }
 
     final request = http.Request('GET', Uri.parse(downloadUrl));
-    final streamed = await _client.send(request);
+    final streamed = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 60));
     final finalUrl = streamed.request?.url.toString() ?? downloadUrl;
     if (!isTrustedUpdateUrl(finalUrl)) {
       throw const FormatException('拒絕下載：重導向目標非受信任的 GitHub HTTPS 來源');
@@ -152,15 +154,23 @@ class AppUpdateService {
     var received = 0;
     final sink = file.openWrite();
     try {
-      await for (final chunk in streamed.stream) {
+      await for (final chunk in streamed.stream.timeout(
+        const Duration(seconds: 60),
+      )) {
         sink.add(chunk);
         received += chunk.length;
         final progress = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
         onProgress(progress, received, total);
       }
-    } finally {
+      await sink.flush();
+    } catch (_) {
       await sink.close();
+      if (await file.exists()) {
+        await file.delete();
+      }
+      rethrow;
     }
+    await sink.close();
     return savePath;
   }
 

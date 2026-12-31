@@ -295,6 +295,7 @@ class _ForeignTransactionSheetState
             _MathKeypad(
               onKey: _appendKey,
               onBackspace: _backspace,
+              onClear: () => setState(() => _expr = ''),
               onEvaluate: () {
                 final val = QuickMathEvaluator.evaluate(_expr);
                 setState(() => _expr = val > 0 ? val.toString() : '');
@@ -431,11 +432,13 @@ class _MathKeypad extends StatelessWidget {
   const _MathKeypad({
     required this.onKey,
     required this.onBackspace,
+    required this.onClear,
     required this.onEvaluate,
   });
 
   final ValueChanged<String> onKey;
   final VoidCallback onBackspace;
+  final VoidCallback onClear;
   final VoidCallback onEvaluate;
 
   @override
@@ -467,10 +470,7 @@ class _MathKeypad extends StatelessWidget {
                           } else if (label == '＝') {
                             onEvaluate();
                           } else if (label == 'AC') {
-                            // 連續呼叫退位效果改由外部清零不需額外狀態：借用 = 與退位前先處理
-                            for (var k = 0; k < 20; k++) {
-                              onBackspace();
-                            }
+                            onClear();
                           } else {
                             onKey(label);
                           }

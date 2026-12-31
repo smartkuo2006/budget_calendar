@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
@@ -34,17 +35,29 @@ class _TransactionSearchSheetContentState
   ExpenseScope? _scopeFilter; // null = 全部
   List<TransactionWithDetails> _results = const [];
   bool _searching = false;
+  Timer? _debounceTimer;
+  int _searchToken = 0;
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  void _scheduleSearch() {
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 180), _runSearch);
+  }
+
   Future<void> _runSearch() async {
     final kw = _searchCtrl.text.trim();
+    final token = ++_searchToken;
     if (kw.isEmpty) {
-      setState(() => _results = const []);
+      setState(() {
+        _results = const [];
+        _searching = false;
+      });
       return;
     }
     setState(() => _searching = true);
@@ -52,11 +65,11 @@ class _TransactionSearchSheetContentState
       final rows = await ref
           .read(transactionRepositoryProvider)
           .searchTransactions(kw, scope: _scopeFilter);
-      if (mounted) {
+      if (mounted && token == _searchToken) {
         setState(() => _results = rows);
       }
     } finally {
-      if (mounted) setState(() => _searching = false);
+      if (mounted && token == _searchToken) setState(() => _searching = false);
     }
   }
 
@@ -99,7 +112,8 @@ class _TransactionSearchSheetContentState
                   controller: _searchCtrl,
                   autofocus: true,
                   textInputAction: TextInputAction.search,
-                  onChanged: (_) => _runSearch(),
+                  onChanged: (_) => _scheduleSearch(),
+                  onSubmitted: (_) => _runSearch(),
                   style: TextStyle(color: context.textPrimaryColor),
                   decoration: InputDecoration(
                     hintText: '輸入關鍵字搜尋（如：捷運、公車、剪頭髮）',

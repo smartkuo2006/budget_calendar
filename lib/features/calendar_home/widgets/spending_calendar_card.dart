@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../../core/constants/app_colors.dart';
@@ -134,6 +135,7 @@ class SpendingCalendarCard extends ConsumerWidget {
               availableGestures: AvailableGestures.horizontalSwipe,
               selectedDayPredicate: (day) => isSameDay(day, selectedDate),
               onDaySelected: (selected, focused) {
+                HapticFeedback.selectionClick();
                 ref.read(selectedDateProvider.notifier).selectDate(selected);
                 if (selected.month != focusedMonth.month ||
                     selected.year != focusedMonth.year) {
