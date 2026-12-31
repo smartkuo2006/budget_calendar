@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -128,6 +129,7 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
               isForeignMode: isForeignMode,
               foreignCode: foreignConfig.code,
               onSelectMode: (foreign) {
+                HapticFeedback.selectionClick();
                 ref
                     .read(isForeignModeProvider.notifier)
                     .setForeignMode(foreign);
@@ -144,11 +146,13 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
                     showTopUpSheet(context, initialScope: scope),
               ),
               const SizedBox(height: 8),
-              // 1b. 夢想存錢撲滿 ＆ 朋友代墊待收 雙快捷工具列
-              Row(
-                children: [
-                  Expanded(
-                    child: _MiniFeatureButton(
+              // 1b. 單列清爽橫向快捷工具條（整合夢想撲滿、代墊、成就徽章、今天吃什麼，節省首頁高度）
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _QuickToolChip(
                       icon: Icons.savings_rounded,
                       iconColor: const Color(0xFFEC407A),
                       label: lockedPiggy > 0
@@ -156,48 +160,49 @@ class _CalendarHomeScreenState extends ConsumerState<CalendarHomeScreen> {
                                 ? '夢想撲滿 \$ ••••'
                                 : '夢想撲滿 ${Formatters.currency(lockedPiggy)}')
                           : '夢想存錢撲滿',
-                      onTap: () => showSavingsGoalsSheet(context),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        showSavingsGoalsSheet(context);
+                      },
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _MiniFeatureButton(
+                    const SizedBox(width: 8),
+                    _QuickToolChip(
                       icon: Icons.handshake_rounded,
                       iconColor: Theme.of(context).colorScheme.primary,
                       label: pendingOwedToMe > 0
                           ? '待收代墊 ${Formatters.currency(pendingOwedToMe)}'
                           : '代墊／誰欠我錢',
-                      onTap: () => showDebtsTrackerSheet(context),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        showDebtsTrackerSheet(context);
+                      },
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              // 1c. 連續記帳徽章 ＆ 今天吃什麼 雙快捷工具列
-              Row(
-                children: [
-                  Expanded(
-                    child: _MiniFeatureButton(
+                    const SizedBox(width: 8),
+                    _QuickToolChip(
                       icon: Icons.local_fire_department_rounded,
                       iconColor: const Color(0xFFF97316),
                       label:
                           '連續 ${achievementStats?.currentStreak ?? 0} 天 · 成就徽章',
-                      onTap: () => showStreakAndBadgesSheet(context),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        showStreakAndBadgesSheet(context);
+                      },
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _MiniFeatureButton(
+                    const SizedBox(width: 8),
+                    _QuickToolChip(
                       icon: Icons.restaurant_menu_rounded,
                       iconColor: const Color(0xFF10B981),
                       label: '今天吃什麼？抽籤',
-                      onTap: () => showWhatToEatSheet(context),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        showWhatToEatSheet(context);
+                      },
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
-              // 1d. 每月個人預算進度條 ＋ 每日建議花費額度
+              // 1c. 每月個人預算進度條 ＋ 每日建議花費額度
               const MonthlyBudgetCard(),
               const SizedBox(height: 10),
             ],
@@ -441,8 +446,8 @@ class _ModePill extends StatelessWidget {
   }
 }
 
-class _MiniFeatureButton extends StatelessWidget {
-  const _MiniFeatureButton({
+class _QuickToolChip extends StatelessWidget {
+  const _QuickToolChip({
     required this.icon,
     required this.iconColor,
     required this.label,
@@ -459,34 +464,26 @@ class _MiniFeatureButton extends StatelessWidget {
     return Material(
       color: context.cardBg,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: context.borderColor),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: iconColor),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: context.textPrimaryColor,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              Icon(icon, size: 16, color: iconColor),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: context.textPrimaryColor,
                 ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: context.textHintColor,
               ),
             ],
           ),

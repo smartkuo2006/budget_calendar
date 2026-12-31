@@ -32,9 +32,20 @@ class AppUpdateService {
   final http.Client _client;
 
   /// 目前 App 版本（與 pubspec.yaml 同步）
-  static const String currentVersion = '2.6.0';
+  static const String currentVersion = '2.8.0';
   static const String repoOwner = 'smartkuo2006';
   static const String repoName = 'budget_calendar';
+
+  /// 僅允許從 GitHub 官方 HTTPS 網域下載更新檔，防止釣魚或降級劫持
+  static bool isTrustedUpdateUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+    final host = uri.host.toLowerCase();
+    return host == 'github.com' ||
+        host == 'objects.githubusercontent.com' ||
+        host == 'release-assets.githubusercontent.com' ||
+        host.endsWith('.githubusercontent.com');
+  }
 
   static final Uri _latestReleaseUri = Uri.parse(
     'https://api.github.com/repos/$repoOwner/$repoName/releases/latest',
@@ -86,9 +97,12 @@ class AppUpdateService {
         if (item is Map) {
           final name = item['name']?.toString().toLowerCase() ?? '';
           if (name.endsWith('.apk')) {
-            apkUrl = item['browser_download_url']?.toString();
-            apkSize = (item['size'] as num?)?.toInt() ?? 0;
-            break;
+            final candidateUrl = item['browser_download_url']?.toString();
+            if (candidateUrl != null && isTrustedUpdateUrl(candidateUrl)) {
+              apkUrl = candidateUrl;
+              apkSize = (item['size'] as num?)?.toInt() ?? 0;
+              break;
+            }
           }
         }
       }
@@ -114,6 +128,9 @@ class AppUpdateService {
     if (kIsWeb) {
       throw UnsupportedError('Web 環境不支援本機 APK 下載安裝');
     }
+    if (!isTrustedUpdateUrl(downloadUrl)) {
+      throw const FormatException('拒絕下載：更新連結非受信任的 GitHub HTTPS 來源');
+    }
     final tempDir = await getTemporaryDirectory();
     final savePath = p.join(tempDir.path, 'budget_calendar_update.apk');
     final file = File(savePath);
@@ -123,6 +140,10 @@ class AppUpdateService {
 
     final request = http.Request('GET', Uri.parse(downloadUrl));
     final streamed = await _client.send(request);
+    final finalUrl = streamed.request?.url.toString() ?? downloadUrl;
+    if (!isTrustedUpdateUrl(finalUrl)) {
+      throw const FormatException('拒絕下載：重導向目標非受信任的 GitHub HTTPS 來源');
+    }
     if (streamed.statusCode != 200) {
       throw Exception('下載 APK 失敗 (HTTP ${streamed.statusCode})');
     }

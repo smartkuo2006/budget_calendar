@@ -96,6 +96,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('個人帳本統計'), findsOneWidget);
       expect(find.text('公費帳本統計'), findsOneWidget);
+      expect(find.byIcon(Icons.table_view_rounded), findsOneWidget);
 
       await tester.tap(find.text('設定'));
       await tester.pumpAndSettle();
@@ -208,7 +209,7 @@ void main() {
       // 3. 向下捲動查看每日御神籤並抽出今日運勢（捲足距離避開右下角懸浮按鈕）
       await tester.drag(find.byType(ListView).first, const Offset(0, -760));
       await tester.pump();
-      for (var i = 0; i < 15; i++) {
+      for (var i = 0; i < 40; i++) {
         if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),

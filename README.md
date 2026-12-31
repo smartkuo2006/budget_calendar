@@ -55,6 +55,16 @@
 2. 到 GitHub Repository 的 **Releases → Draft a new release**，填入新版本 Tag（例如 `v2.7.0`）與更新說明。
 3. 將編譯好的 `.apk` 拖曳附加到 Release Assets 並發布，所有已安裝的手機開啟 App 時就會自動收到更新通知！
 
+### 🔒 資安強化（v2.7 新增）
+- **私密 Release Keystore 簽章**：正式版 APK 改以獨立本機私鑰簽章（`android/key.properties` 與 `*.jks` 已列入 `.gitignore`，絕不外流至 GitHub）。
+- **Android 隱私保護**：明確設定 `android:allowBackup="false"` 與 `android:usesCleartextTraffic="false"`，停用系統雲端未加密自動備份並強制全程 HTTPS。
+- **更新安全白名單**：僅允許從 GitHub 官方 HTTPS 網域下載更新檔，且 Android 原生端鎖定僅能安裝本 App 快取目錄中的更新 APK。
+
+### ✨ 體驗與效率優化（v2.8 新增）
+- **完整偏好設定備份還原**：`.json` 備份檔自動一併保存推角主題色、深淺色模式、發票載具條碼、每月預算、喝水目標與「今天吃什麼」口袋名單，換手機或重裝一鍵完整還原免重設。
+- **統計報表一鍵匯出 CSV 對帳表**：支援匯出個人／公費單月或全部明細 `.csv`（含 UTF-8 BOM 與公式注入防護，Excel 直接開啟不亂碼）。
+- **首頁版面精簡 ＆ 觸覺回饋**：將四項快捷工具收整為單列橫向滑動膠囊條，減少首頁捲動距離並加入輕量觸覺回饋。
+
 ---
 
 ## 🛠️ 技術架構與套件

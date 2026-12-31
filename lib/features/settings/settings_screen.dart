@@ -175,10 +175,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (confirmed == true) {
         await backupRepo.restoreFromPreview(preview);
         ref.read(dataRevisionProvider.notifier).notifyChanged();
+        ref.invalidate(appThemeModeProvider);
+        ref.invalidate(selectedCharacterThemeProvider);
+        ref.invalidate(carrierBarcodeProvider);
+        ref.invalidate(monthlyBudgetProvider);
+        ref.invalidate(waterDailyGoalProvider);
+        ref.invalidate(quickTopUpAmountProvider);
+        ref.invalidate(whatToEatOptionsProvider);
+        ref.invalidate(foreignCurrencyConfigProvider);
         if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('已成功從 JSON 備份完整還原資料！')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('已成功從 JSON 備份完整還原資料與個人設定！')),
+          );
         }
       }
     } on BackupFormatException catch (e) {

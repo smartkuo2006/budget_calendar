@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/backup/backup_file_helper.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/category_model.dart';
@@ -20,6 +21,75 @@ class StatisticsScreen extends ConsumerStatefulWidget {
 class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   int? _touchedCategoryId;
   final Set<int> _expandedCategoryIds = <int>{};
+  bool _exportingCsv = false;
+
+  static String _escapeCsvCell(String raw) {
+    // 防止 Excel CSV 公式注入（以 =, +, -, @ 開頭的文字前加單引號保護）
+    var safe = raw;
+    if (safe.isNotEmpty &&
+        (safe.startsWith('=') ||
+            safe.startsWith('+') ||
+            safe.startsWith('-') ||
+            safe.startsWith('@'))) {
+      safe = "'$safe";
+    }
+    final escaped = safe.replaceAll('"', '""');
+    return '"$escaped"';
+  }
+
+  Future<void> _exportCurrentReportCsv({
+    required List<TransactionWithDetails> items,
+    required ExpenseScope scope,
+    required bool isAllTime,
+    required DateTime reportMonth,
+  }) async {
+    if (_exportingCsv) return;
+    if (items.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('目前區間沒有可匯出的明細')));
+      return;
+    }
+    setState(() => _exportingCsv = true);
+    try {
+      final buffer = StringBuffer();
+      buffer.writeln('日期,帳本,收支,分類,金額(NT\$),品項備註,關聯待辦');
+      for (final item in items) {
+        final tx = item.transaction;
+        final row = [
+          _escapeCsvCell(tx.date),
+          _escapeCsvCell(tx.scope.label),
+          _escapeCsvCell(tx.type.label),
+          _escapeCsvCell(item.category.name),
+          tx.amount.toString(),
+          _escapeCsvCell(tx.itemNote),
+          _escapeCsvCell(item.event?.title ?? ''),
+        ].join(',');
+        buffer.writeln(row);
+      }
+      final scopeTag = scope == ExpenseScope.personal ? 'personal' : 'public';
+      final periodTag = isAllTime
+          ? 'all'
+          : '${reportMonth.year}${reportMonth.month.toString().padLeft(2, '0')}';
+      final saved = await saveCsvToDevice(
+        fileName: 'budget_${scopeTag}_$periodTag.csv',
+        csvContent: buffer.toString(),
+      );
+      if (mounted && saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已匯出 ${items.length} 筆 CSV 明細表')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('匯出 CSV 失敗：$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _exportingCsv = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +104,24 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       appBar: AppBar(
         title: const Text('統計報表'),
         actions: [
+          IconButton(
+            tooltip: '匯出 CSV 對帳表',
+            onPressed: _exportingCsv
+                ? null
+                : () => _exportCurrentReportCsv(
+                    items: txAsync.value ?? const <TransactionWithDetails>[],
+                    scope: scope,
+                    isAllTime: isAllTime,
+                    reportMonth: reportMonth,
+                  ),
+            icon: _exportingCsv
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.table_view_rounded),
+          ),
           TextButton.icon(
             onPressed: () => showMonthlyWrappedSheet(context, reportMonth),
             icon: const Icon(

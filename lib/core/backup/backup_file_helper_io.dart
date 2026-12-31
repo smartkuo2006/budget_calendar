@@ -22,10 +22,12 @@ Future<bool> saveBackupJsonToDevice({
 
   if (outputPath == null) return false;
 
-  // 若桌面平台回傳路徑但未由 SAF 自動寫入 bytes，補寫入檔案
-  final outFile = File(outputPath);
-  if (!await outFile.exists() || await outFile.length() == 0) {
-    await outFile.writeAsBytes(bytes, flush: true);
+  // Android / iOS 由系統 SAF / DocumentPicker 直接寫入 bytes，回傳的可能是 content URI（如 /document/709），不可再呼叫 File.writeAsBytes
+  if (!Platform.isAndroid && !Platform.isIOS) {
+    final outFile = File(outputPath);
+    if (!await outFile.exists() || await outFile.length() == 0) {
+      await outFile.writeAsBytes(bytes, flush: true);
+    }
   }
   return true;
 }
@@ -65,4 +67,33 @@ Future<String?> pickBackupJsonContent() async {
     return File(picked.path!).readAsString();
   }
   return null;
+}
+
+/// 匯出 UTF-8 (含 BOM) `.csv` 對帳表至本機（Excel 直接開啟不亂碼）
+Future<bool> saveCsvToDevice({
+  required String fileName,
+  required String csvContent,
+}) async {
+  // 加上 UTF-8 BOM (0xEF, 0xBB, 0xBF) 確保 Windows Excel 開啟繁體中文不亂碼
+  final bytes = Uint8List.fromList([
+    0xEF,
+    0xBB,
+    0xBF,
+    ...utf8.encode(csvContent),
+  ]);
+  final outputPath = await FilePicker.platform.saveFile(
+    dialogTitle: '匯出 CSV 對帳明細表',
+    fileName: fileName,
+    type: FileType.custom,
+    allowedExtensions: ['csv'],
+    bytes: bytes,
+  );
+  if (outputPath == null) return false;
+  if (!Platform.isAndroid && !Platform.isIOS) {
+    final outFile = File(outputPath);
+    if (!await outFile.exists() || await outFile.length() == 0) {
+      await outFile.writeAsBytes(bytes, flush: true);
+    }
+  }
+  return true;
 }

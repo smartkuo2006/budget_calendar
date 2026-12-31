@@ -44,8 +44,12 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Local release installers & personal JSON backups
+# Local release installers, signing keys & personal JSON backups
 *.apk
 *.aab
+*.jks
+*.keystore
+android/key.properties
+/android/build/
 budget_calendar_backup_*.json
 *_backup_*.json

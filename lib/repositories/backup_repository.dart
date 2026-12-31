@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/database/app_database.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
@@ -21,6 +22,7 @@ class BackupPreview {
     this.foreignTransactions = const [],
     this.dailyFortunes = const [],
     this.countdowns = const [],
+    this.preferences = const {},
   });
 
   final String exportedAt;
@@ -34,6 +36,7 @@ class BackupPreview {
   final List<ForeignTransactionModel> foreignTransactions;
   final List<DailyFortuneModel> dailyFortunes;
   final List<CountdownEventModel> countdowns;
+  final Map<String, Object?> preferences;
 }
 
 class BackupFormatException implements Exception {
@@ -72,6 +75,7 @@ class BackupRepository {
       'countdown_events',
       orderBy: 'target_date ASC, id ASC',
     );
+    final preferences = await _exportPreferencesSafely();
 
     final payload = <String, Object?>{
       'app_name': 'budget_calendar',
@@ -88,6 +92,7 @@ class BackupRepository {
         'foreign_transactions': foreignTransactions,
         'daily_fortunes': dailyFortunes,
         'countdown_events': countdowns,
+        'preferences': preferences,
       },
     };
 
@@ -126,6 +131,7 @@ class BackupRepository {
     final rawForeignTransactions = data['foreign_transactions'];
     final rawDailyFortunes = data['daily_fortunes'];
     final rawCountdowns = data['countdown_events'];
+    final rawPreferences = data['preferences'];
 
     if (rawCategories is! List ||
         rawEvents is! List ||
@@ -254,6 +260,10 @@ class BackupRepository {
         }
       }
 
+      final preferences = rawPreferences is Map
+          ? Map<String, Object?>.from(rawPreferences)
+          : const <String, Object?>{};
+
       return BackupPreview(
         exportedAt: decoded['exported_at']?.toString() ?? '未知時間',
         categories: categories,
@@ -266,6 +276,7 @@ class BackupRepository {
         foreignTransactions: foreignTransactions,
         dailyFortunes: dailyFortunes,
         countdowns: countdowns,
+        preferences: preferences,
       );
     } on BackupFormatException {
       rethrow;
@@ -323,6 +334,74 @@ class BackupRepository {
         await txn.insert('countdown_events', countdown.toMap());
       }
     });
+    if (preview.preferences.isNotEmpty) {
+      await _restorePreferencesSafely(preview.preferences);
+    }
+  }
+
+  static const List<String> _intPrefKeys = [
+    'quick_top_up_amount',
+    'water_daily_goal_v2',
+    'monthly_personal_budget',
+  ];
+  static const List<String> _stringPrefKeys = [
+    'app_theme_mode',
+    'selected_character_theme',
+    'invoice_carrier_barcode',
+    'foreign_currency_code',
+  ];
+  static const String _whatToEatKey = 'what_to_eat_options';
+
+  Future<Map<String, Object?>> _exportPreferencesSafely() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final out = <String, Object?>{};
+      for (final k in _intPrefKeys) {
+        final v = prefs.getInt(k);
+        if (v != null) out[k] = v;
+      }
+      for (final k in _stringPrefKeys) {
+        final v = prefs.getString(k);
+        if (v != null && v.isNotEmpty) out[k] = v;
+      }
+      final foods = prefs.getStringList(_whatToEatKey);
+      if (foods != null && foods.isNotEmpty) {
+        out[_whatToEatKey] = foods;
+      }
+      return out;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<void> _restorePreferencesSafely(Map<String, Object?> raw) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final k in _intPrefKeys) {
+        final v = raw[k];
+        if (v is num) {
+          await prefs.setInt(k, v.toInt());
+        }
+      }
+      for (final k in _stringPrefKeys) {
+        final v = raw[k];
+        if (v is String && v.isNotEmpty) {
+          await prefs.setString(k, v);
+        }
+      }
+      final foods = raw[_whatToEatKey];
+      if (foods is List) {
+        final list = foods
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+        if (list.isNotEmpty) {
+          await prefs.setStringList(_whatToEatKey, list);
+        }
+      }
+    } catch (_) {
+      // 測試或無 SharedPreferences 環境下略過
+    }
   }
 
   /// 清空所有帳目、待辦、撲滿、代墊與喝水紀錄，並重新載入預設分類

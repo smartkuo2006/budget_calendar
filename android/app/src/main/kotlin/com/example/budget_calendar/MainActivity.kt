@@ -21,11 +21,21 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 try {
-                    val apkFile = File(path)
+                    // 僅允許安裝位於本 App 私有快取目錄下的更新 APK，防止路徑穿越或任意檔案安裝
+                    val expectedFile = File(cacheDir, "budget_calendar_update.apk").canonicalFile
+                    val requestedFile = File(path).canonicalFile
+                    if (requestedFile != expectedFile || !requestedFile.isFile) {
+                        result.error(
+                            "UNTRUSTED_PATH",
+                            "Only the verified cached update APK can be installed",
+                            null,
+                        )
+                        return@setMethodCallHandler
+                    }
                     val contentUri = FileProvider.getUriForFile(
                         this,
                         "$packageName.fileprovider",
-                        apkFile,
+                        requestedFile,
                     )
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(

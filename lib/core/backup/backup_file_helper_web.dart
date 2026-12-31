@@ -44,3 +44,29 @@ Future<String?> pickBackupJsonContent() async {
   if (bytes == null) return null;
   return utf8.decode(bytes);
 }
+
+/// 在瀏覽器預覽環境下載 UTF-8 BOM `.csv` 對帳表
+Future<bool> saveCsvToDevice({
+  required String fileName,
+  required String csvContent,
+}) async {
+  final bytes = Uint8List.fromList([
+    0xEF,
+    0xBB,
+    0xBF,
+    ...utf8.encode(csvContent),
+  ]);
+  final blob = web.Blob(
+    [bytes.toJS].toJS,
+    web.BlobPropertyBag(type: 'text/csv;charset=utf-8'),
+  );
+  final url = web.URL.createObjectURL(blob);
+  final anchor = web.HTMLAnchorElement()
+    ..href = url
+    ..download = fileName;
+  web.document.body?.append(anchor);
+  anchor.click();
+  anchor.remove();
+  web.URL.revokeObjectURL(url);
+  return true;
+}

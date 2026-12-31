@@ -9,3 +9,8 @@ Future<void> shareBackupJsonFile({
 }) async {}
 
 Future<String?> pickBackupJsonContent() async => null;
+
+Future<bool> saveCsvToDevice({
+  required String fileName,
+  required String csvContent,
+}) async => false;

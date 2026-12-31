@@ -18,6 +18,7 @@ import 'package:budget_calendar/repositories/foreign_and_fortune_repository.dart
 import 'package:budget_calendar/repositories/transaction_repository.dart';
 import 'package:budget_calendar/repositories/water_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -795,5 +796,59 @@ void main() {
         expect(noUpdate, isNull);
       },
     );
+
+    test('enforces GitHub HTTPS update domain allowlist', () {
+      expect(
+        AppUpdateService.isTrustedUpdateUrl(
+          'https://github.com/smartkuo2006/budget_calendar/releases/download/v2.7.0/app.apk',
+        ),
+        isTrue,
+      );
+      expect(
+        AppUpdateService.isTrustedUpdateUrl(
+          'https://objects.githubusercontent.com/github-production-release-asset/app.apk',
+        ),
+        isTrue,
+      );
+      expect(
+        AppUpdateService.isTrustedUpdateUrl(
+          'http://github.com/smartkuo2006/budget_calendar/releases/download/v2.7.0/app.apk',
+        ),
+        isFalse,
+      );
+      expect(
+        AppUpdateService.isTrustedUpdateUrl(
+          'https://github.com.evil.example/app.apk',
+        ),
+        isFalse,
+      );
+    });
+
+    test('round-trips user preferences inside JSON backup', () async {
+      SharedPreferences.setMockInitialValues({
+        'invoice_carrier_barcode': '/MYCODE9',
+        'monthly_personal_budget': 5500,
+        'water_daily_goal_v2': 6,
+        'selected_character_theme': '琴平凪',
+      });
+
+      final exported = await backupRepo.exportToJsonString();
+      final preview = backupRepo.validateAndParseJson(exported);
+      expect(
+        preview.preferences['invoice_carrier_barcode'],
+        equals('/MYCODE9'),
+      );
+      expect(preview.preferences['monthly_personal_budget'], equals(5500));
+
+      // 清空偏好後透過備份還原
+      SharedPreferences.setMockInitialValues({});
+      await backupRepo.restoreFromPreview(preview);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('invoice_carrier_barcode'), equals('/MYCODE9'));
+      expect(prefs.getInt('monthly_personal_budget'), equals(5500));
+      expect(prefs.getInt('water_daily_goal_v2'), equals(6));
+      expect(prefs.getString('selected_character_theme'), equals('琴平凪'));
+    });
   });
 }
